@@ -127,6 +127,16 @@ public abstract class LivingEntityMixin {
     }
 
     /**
+     * 发簪采样主人伤害期间，只借用主人的减伤链路，不产生真实击退。
+     */
+    @Inject(method = "knockback", at = @At("HEAD"), cancellable = true)
+    private void maidspell$skipHairpinSampleKnockback(double strength, double x, double z, CallbackInfo ci) {
+        if (HairpinBauble.isSamplingOwnerDamage((LivingEntity) (Object) this)) {
+            ci.cancel();
+        }
+    }
+
+    /**
      * 方案二：@Redirect 重定向 addEffect 中的 activeEffects.put 调用。
      * <p>拦截点在 Forge 事件 post 之后、效果真正写入 Map 之前；若 baubleEffectBlockFilter 中有任意过滤器返回 true，
      * 则不写入 Map，效果既不会 tick，也不会显示图标/粒子。

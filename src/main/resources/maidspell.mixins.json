@@ -21,6 +21,7 @@
     "accessor.EntityInvoker",
     "HairpinServerLevelMixin",
     "HairpinServerPlayerMixin",
+    "HairpinArmorDurabilityMixin",
     "accessor.JumpControlAccessor",
     "accessor.LivingEntityHealthAccessor",
     "accessor.LivingEntityInvoker",
