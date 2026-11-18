@@ -40,7 +40,6 @@
     "goety.EsotericTesseractMixin",
     "goety.WandUtilMixin",
     "enigmatic.ExtradimensionalScepterHelperMixin",
-    "callresponse.CallResponseCageMixin",
     "ars.AbstractEffectMixin",
     "ars.SpellContextAccessor",
     "ars.SpellContextMixin",
