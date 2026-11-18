@@ -6,6 +6,7 @@ import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** Bauble configuration stored in baubles.toml. */
 final class ConfigBaubles {
@@ -23,6 +24,9 @@ final class ConfigBaubles {
             "soulsweapons:chungus_tonic_effect", "goety:fire_trail", "goety:charged",
             "goety:rampage", "goety:shadow_walk", "goety:fiery_aura", "goety:frosty_aura",
             "minecraft:invisibility", "irons_spellbooks:true_invisibility", "goety:explosive");
+    private static final List<String> DREAM_CRYSTAL_DEFAULT_BLACKLIST = Stream.concat(
+            DEFAULT_BLACKLIST.stream(), Stream.of("irons_spellbooks:thunderstorm")).toList();
+    private static final int DREAM_CRYSTAL_BLACKLIST_VERSION = 2;
 
     private static final ForgeConfigSpec.DoubleValue SILVER_CERCIS_TRUE_DAMAGE_MULTIPLIER;
     private static final ForgeConfigSpec.DoubleValue SPRING_RING_MAX_DAMAGE_BONUS;
@@ -170,8 +174,8 @@ final class ConfigBaubles {
                         "Duration in ticks of the random beneficial effect granted when the maid feeds her owner.")
                 .defineInRange("fragrantIngenuityBuffDuration", 2400, 200, 120000);
         FRAGRANT_INGENUITY_EFFECT_BLACKLIST = BUILDER
-                .comment("馥郁巧思随机效果黑名单；支持完整 id 和 regex: 正则，默认与梦云水晶相同",
-                        "Fragrant Ingenuity effect blacklist; supports ids and regex: patterns, defaults to Dream Crystal's list.")
+                .comment("馥郁巧思随机效果黑名单；支持完整 id 和 regex: 正则",
+                        "Fragrant Ingenuity effect blacklist; supports ids and regex: patterns.")
                 .defineListAllowEmpty(
                 List.of("fragrantIngenuityEffectBlacklist"), () -> DEFAULT_BLACKLIST, obj -> obj instanceof String);
         BUILDER.pop();
@@ -222,12 +226,12 @@ final class ConfigBaubles {
                 .comment("梦云水晶随机效果黑名单；支持完整 id 和 regex: 正则",
                         "Dream Crystal effect blacklist; supports full ids and regex: patterns.")
                 .defineListAllowEmpty(
-                List.of("dreamCrystalEffectBlacklist"), () -> DEFAULT_BLACKLIST, obj -> obj instanceof String);
+                List.of("dreamCrystalEffectBlacklist"), () -> DREAM_CRYSTAL_DEFAULT_BLACKLIST, obj -> obj instanceof String);
         DREAM_CRYSTAL_EFFECT_BLACKLIST_MIGRATION_VERSION = BUILDER
                 .comment("梦云水晶黑名单默认值迁移版本；请勿手动修改",
                         "Dream Crystal blacklist default migration version; do not edit manually.")
                 .defineInRange(
-                "dreamCrystalEffectBlacklistMigrationVersion", 0, 0, 1);
+                "dreamCrystalEffectBlacklistMigrationVersion", 0, 0, DREAM_CRYSTAL_BLACKLIST_VERSION);
         DREAM_CRYSTAL_USE_EFFECT_WHITELIST = BUILDER
                 .comment("true: 只抽白名单效果；false: 按黑名单排除",
                         "true: roll only whitelisted effects; false: exclude blacklisted effects.")
@@ -297,12 +301,26 @@ final class ConfigBaubles {
         Config.soulBookDamageIntervalThreshold = SOUL_BOOK_DAMAGE_INTERVAL_THRESHOLD.get();
         Config.floatingFoxLeafOwnerRange = FLOATING_FOX_LEAF_OWNER_RANGE.get();
         Config.moltenFoxLeafOwnerRange = MOLTEN_FOX_LEAF_OWNER_RANGE.get();
-        Config.migrateDreamCrystalEffectBlacklist(event, DREAM_CRYSTAL_EFFECT_BLACKLIST,
-                DREAM_CRYSTAL_EFFECT_BLACKLIST_MIGRATION_VERSION, DEFAULT_BLACKLIST);
+        migrateDreamCrystalEffectBlacklist(event);
         Config.dreamCrystalEffectBlacklist = new ArrayList<>(DREAM_CRYSTAL_EFFECT_BLACKLIST.get());
         Config.dreamCrystalUseEffectWhitelist = DREAM_CRYSTAL_USE_EFFECT_WHITELIST.get();
         Config.dreamCrystalEffectWhitelist = new ArrayList<>(DREAM_CRYSTAL_EFFECT_WHITELIST.get());
         Config.dreamCrystalExtraTrueDamageEnabled = DREAM_CRYSTAL_EXTRA_TRUE_DAMAGE_ENABLED.get();
         DreamCatCrystalBauble.invalidateBeneficialEffectsCache();
+    }
+
+    private static void migrateDreamCrystalEffectBlacklist(ModConfigEvent event) {
+        int version = DREAM_CRYSTAL_EFFECT_BLACKLIST_MIGRATION_VERSION.get();
+        if (version >= DREAM_CRYSTAL_BLACKLIST_VERSION) {
+            return;
+        }
+        List<? extends String> configured = DREAM_CRYSTAL_EFFECT_BLACKLIST.get();
+        // Version 1 added goety:explosive. Only replace untouched defaults from either version.
+        if (configured.equals(DEFAULT_BLACKLIST) || (version == 0
+                && configured.equals(DEFAULT_BLACKLIST.subList(0, DEFAULT_BLACKLIST.size() - 1)))) {
+            DREAM_CRYSTAL_EFFECT_BLACKLIST.set(new ArrayList<>(DREAM_CRYSTAL_DEFAULT_BLACKLIST));
+        }
+        DREAM_CRYSTAL_EFFECT_BLACKLIST_MIGRATION_VERSION.set(DREAM_CRYSTAL_BLACKLIST_VERSION);
+        event.getConfig().save();
     }
 }

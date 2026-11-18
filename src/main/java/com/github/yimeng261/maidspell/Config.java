@@ -9,7 +9,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Compatibility facade for the split common configuration specs. */
@@ -153,24 +152,5 @@ public final class Config {
         Global.resetCommonDamageCalc();
         Global.resetCommonCoolDownCalc();
         DreamCatCrystalBauble.registerCommonCallbacks();
-    }
-
-    static void migrateDreamCrystalEffectBlacklist(
-            ModConfigEvent event,
-            ForgeConfigSpec.ConfigValue<List<? extends String>> blacklist,
-            ForgeConfigSpec.IntValue migrationVersion,
-            List<String> defaults) {
-        if (migrationVersion.get() >= 1) {
-            return;
-        }
-        List<? extends String> configured = blacklist.get();
-        List<String> previousDefaults = defaults.subList(0, defaults.size() - 1);
-        if (configured.equals(previousDefaults)) {
-            List<String> migrated = new ArrayList<>(configured);
-            migrated.add(defaults.get(defaults.size() - 1));
-            blacklist.set(migrated);
-        }
-        migrationVersion.set(1);
-        event.getConfig().save();
     }
 }
