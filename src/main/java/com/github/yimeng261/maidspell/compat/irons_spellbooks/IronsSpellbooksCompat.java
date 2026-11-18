@@ -12,6 +12,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.PalmBlackHol
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.WinefoxBossSleepGuard;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.WinefoxCounterspellGuard;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.WinefoxKnockbackGuard;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.WinefoxMovementGuardEvents;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.event.WinefoxSpellPowerBonus;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
@@ -56,6 +57,8 @@ public final class IronsSpellbooksCompat {
         MinecraftForge.EVENT_BUS.register(WinefoxKnockbackGuard.class);
         // 法强倍率同理：它要在酒狐进世界时按配置挂属性修饰符，也得解析酒狐实体类。
         MinecraftForge.EVENT_BUS.register(WinefoxSpellPowerBonus.class);
+        // 移动判定要在实体 join 的第一时间武装，同样只能等确认铁魔法存在后再注册。
+        MinecraftForge.EVENT_BUS.register(WinefoxMovementGuardEvents.class);
     }
 
     public static void initClient(EntityRenderersEvent.RegisterRenderers event) {

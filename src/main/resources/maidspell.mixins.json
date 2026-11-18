@@ -17,6 +17,7 @@
     "accessor.CombatTrackerMixin",
     "BehaviorUtilsMixin",
     "EntityMixin",
+    "TeleportCommandMixin",
     "FriendlyDamageHealthMixin",
     "accessor.EntityInvoker",
     "HairpinServerLevelMixin",
