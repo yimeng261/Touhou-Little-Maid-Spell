@@ -104,6 +104,7 @@ public class MaidSpellEventHandler {
 
             if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
                 ChunkLoadingManager.getCurrentServer().execute(()->{
+                    if (maid.isAddedToWorld()) MaidHardRemovalProtection.rememberIfProtected(maid);
                     ChunkLoadingManager.enableChunkLoading(maid);
                 });
             }
@@ -212,11 +213,7 @@ public class MaidSpellEventHandler {
             SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
             cleanupMaidBaubleRuntimeState(maid.getUUID());
 
-            if (MaidHardRemovalProtection.handleMaidLeaveLevel(maid)) {
-                manager.releaseMaidRuntimeReferences(maid);
-                Global.updateMaidInfo(maid,true);
-                return;
-            }
+            MaidHardRemovalProtection.forgetRegistration(maid);
 
             MinecraftServer server = event.getLevel().getServer();
             if (server != null) {

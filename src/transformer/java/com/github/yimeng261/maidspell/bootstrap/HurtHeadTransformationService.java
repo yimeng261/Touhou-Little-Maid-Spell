@@ -13,7 +13,10 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
@@ -37,7 +40,6 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,6 +80,7 @@ public final class HurtHeadTransformationService implements ITransformationServi
     private final Set<String> missingClasses = new HashSet<>();
     private final Set<String> scannedLocations = new HashSet<>();
     private final Set<String> targetClasses = new LinkedHashSet<>();
+    private final Set<String> anchorWriters = new LinkedHashSet<>();
     private boolean discoveredTargets;
 
     @Override
@@ -127,12 +130,16 @@ public final class HurtHeadTransformationService implements ITransformationServi
             scanModsDirectory();
             discoverTargets();
         }
+        List<ITransformer> result = new ArrayList<>();
         if (this.targetClasses.isEmpty()) {
             LOGGER.warn("[MaidSpell] dynamic hurt-head scan found no LivingEntity hurt overrides");
-            return List.of();
+        } else {
+            LOGGER.info("[MaidSpell] dynamic hurt-head scan targeting {} hurt overrides", this.targetClasses.size());
+            result.add(new HurtMethodTransformer(this.targetClasses));
         }
-        LOGGER.info("[MaidSpell] dynamic hurt-head scan targeting {} hurt overrides", this.targetClasses.size());
-        return Collections.singletonList(new HurtMethodTransformer(this.targetClasses));
+        LOGGER.info("[MaidSpell] entity index write scan targeting {} classes", this.anchorWriters.size());
+        if (!this.anchorWriters.isEmpty()) result.add(new AnchorWriterTransformer(this.anchorWriters));
+        return List.copyOf(result);
     }
 
     private void scanModuleLayers(IModuleLayerManager layerManager) {
@@ -313,6 +320,7 @@ public final class HurtHeadTransformationService implements ITransformationServi
         try {
             ClassReader reader = new ClassReader(input);
             ClassHeader header = new ClassHeader();
+            boolean scanWrites = collectHurtCandidate && AnchorWriteSites.isCandidateClass(reader.getClassName());
             reader.accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
                 public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
@@ -326,14 +334,46 @@ public final class HurtHeadTransformationService implements ITransformationServi
                     if (HURT_DESC.equals(descriptor) && HURT_METHOD_NAMES.contains(name)) {
                         header.declaresHurt = true;
                     }
-                    return null;
+                    if (!scanWrites) return null;
+                    if (AnchorWriteSites.indexesReferencedBy(descriptor)) header.referencesAnchorIndex = true;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitFieldInsn(int opcode, String owner, String field, String desc) {
+                            if (AnchorWriteSites.kind(new FieldInsnNode(opcode, owner, field, desc), name.equals("<init>")) != null) {
+                                header.directIndexAccess = true;
+                            }
+                        }
+
+                        @Override
+                        public void visitLdcInsn(Object value) {
+                            if (value instanceof Type type && AnchorWriteSites.indexesReferencedBy(type.getDescriptor())) {
+                                header.referencesAnchorIndex = true;
+                            }
+                        }
+
+                        @Override
+                        public void visitMethodInsn(int opcode, String owner, String method, String desc, boolean itf) {
+                            String kind = AnchorWriteSites.kind(new MethodInsnNode(opcode, owner, method, desc, itf), false);
+                            if (AnchorWriteSites.indexesOwnedBy(owner) || AnchorWriteSites.indexesReferencedBy(desc)) {
+                                header.referencesAnchorIndex = true;
+                            }
+                            // Narrow class selection: indiscriminate frame recomputation can resolve optional
+                            // dependencies even when a mod's optional integrations were never loaded.
+                            if (opcode != Opcodes.INVOKESPECIAL && AnchorWriteSites.selectsClass(kind)) {
+                                header.handleOrLifecycleAccess = true;
+                            }
+                        }
+                    };
                 }
-            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            }, (scanWrites ? 0 : ClassReader.SKIP_CODE) | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
 
             if (header.name == null) {
                 return;
             }
             this.superClasses.putIfAbsent(header.name, header.superName);
+            if (header.directIndexAccess || header.handleOrLifecycleAccess && header.referencesAnchorIndex) {
+                this.anchorWriters.add(header.name.replace('/', '.'));
+            }
             if (collectHurtCandidate && !header.isInterface && header.declaresHurt) {
                 this.hurtCandidates.add(header.name);
             }
@@ -521,5 +561,33 @@ public final class HurtHeadTransformationService implements ITransformationServi
         private String superName;
         private boolean isInterface;
         private boolean declaresHurt;
+        private boolean directIndexAccess;
+        private boolean handleOrLifecycleAccess;
+        private boolean referencesAnchorIndex;
+    }
+
+    private static final class AnchorWriterTransformer implements ITransformer<ClassNode> {
+        private final Set<Target> targets;
+
+        private AnchorWriterTransformer(Set<String> writers) {
+            Set<Target> found = new LinkedHashSet<>();
+            writers.forEach(name -> found.add(Target.targetClass(name)));
+            targets = Set.copyOf(found);
+        }
+
+        @Override
+        public ClassNode transform(ClassNode input, ITransformerVotingContext context) {
+            return AnchorWriteSites.rewrite(input);
+        }
+
+        @Override
+        public TransformerVoteResult castVote(ITransformerVotingContext context) {
+            return TransformerVoteResult.YES;
+        }
+
+        @Override
+        public Set<Target> targets() {
+            return targets;
+        }
     }
 }

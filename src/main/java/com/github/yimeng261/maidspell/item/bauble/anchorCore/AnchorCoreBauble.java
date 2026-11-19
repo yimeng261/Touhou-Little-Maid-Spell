@@ -4,6 +4,8 @@ import com.github.tartaricacid.touhoulittlemaid.api.bauble.IMaidBauble;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.AnchorCoreWhitelist;
 import com.github.yimeng261.maidspell.utils.ChunkLoadingManager;
+import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
+import com.github.yimeng261.maidspell.event.AnchorTrackingEvents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,7 +17,15 @@ public class AnchorCoreBauble implements IMaidBauble {
 
     @Override
     public void onPutOn(EntityMaid maid, ItemStack baubleItem) {
+        if (!maid.level().isClientSide()) MaidHardRemovalProtection.rememberProtected(maid);
+        AnchorTrackingEvents.updateEquipped(maid, true);
         ChunkLoadingManager.enableChunkLoading(maid);
+    }
+
+    @Override
+    public void onTakeOff(EntityMaid maid, ItemStack baubleItem) {
+        if (!maid.level().isClientSide()) MaidHardRemovalProtection.forgetRegistration(maid);
+        AnchorTrackingEvents.updateEquipped(maid, false);
     }
 
     /** 判断类名是否为可信调用者（内置白名单 + {@link AnchorCoreWhitelist} 注册项）。 */

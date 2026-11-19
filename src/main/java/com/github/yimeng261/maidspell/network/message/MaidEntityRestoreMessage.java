@@ -5,6 +5,8 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.utils.AnchorCoreProtection;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -26,6 +28,7 @@ public class MaidEntityRestoreMessage {
     private final ResourceLocation entityTypeId;
     private final CompoundTag entityTag;
     private final List<SynchedEntityData.DataValue<?>> entityData;
+    private final ClientboundUpdateAttributesPacket attributes;
     private final double x;
     private final double y;
     private final double z;
@@ -34,12 +37,13 @@ public class MaidEntityRestoreMessage {
 
     public MaidEntityRestoreMessage(int entityId, UUID uuid, ResourceLocation entityTypeId, CompoundTag entityTag,
                                     List<SynchedEntityData.DataValue<?>> entityData,
-                                    double x, double y, double z, float yRot, float xRot) {
+                                    ClientboundUpdateAttributesPacket attributes, double x, double y, double z, float yRot, float xRot) {
         this.entityId = entityId;
         this.uuid = uuid;
         this.entityTypeId = entityTypeId;
         this.entityTag = entityTag == null ? new CompoundTag() : entityTag;
         this.entityData = entityData == null ? Collections.emptyList() : List.copyOf(entityData);
+        this.attributes = attributes;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -64,6 +68,7 @@ public class MaidEntityRestoreMessage {
                 BuiltInRegistries.ENTITY_TYPE.getKey(maid.getType()),
                 entityTag,
                 entityData,
+                new ClientboundUpdateAttributesPacket(maid.getId(), maid.getAttributes().getSyncableAttributes()),
                 maid.getX(),
                 maid.getY(),
                 maid.getZ(),
@@ -84,6 +89,7 @@ public class MaidEntityRestoreMessage {
         for (SynchedEntityData.DataValue<?> dataValue : message.entityData) {
             dataValue.write(buf);
         }
+        message.attributes.write(buf);
         buf.writeDouble(message.x);
         buf.writeDouble(message.y);
         buf.writeDouble(message.z);
@@ -115,6 +121,7 @@ public class MaidEntityRestoreMessage {
                 entityTypeId,
                 entityTag,
                 entityData,
+                new ClientboundUpdateAttributesPacket(buf),
                 buf.readDouble(),
                 buf.readDouble(),
                 buf.readDouble(),
@@ -131,6 +138,18 @@ public class MaidEntityRestoreMessage {
             }
         });
         context.setPacketHandled(true);
+    }
+
+    /** Apply synced attributes (including transient modifiers) before applying current health. */
+    public void applySyncedState(LivingEntity entity) {
+        for (var snapshot : attributes.getValues()) {
+            var instance = entity.getAttribute(snapshot.getAttribute());
+            if (instance == null) continue;
+            instance.setBaseValue(snapshot.getBase());
+            instance.removeModifiers();
+            for (var modifier : snapshot.getModifiers()) instance.addTransientModifier(modifier);
+        }
+        entity.getEntityData().assignValues(entityData);
     }
 
     int entityId() {

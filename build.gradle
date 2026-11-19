@@ -272,7 +272,7 @@ dependencies {
 }
 
 tasks.configureEach {
-    if (name == 'runClient') {
+    if (name in ['runClient', 'runServer', 'runGameTestServer', 'reobfJar', 'reobfJarJar', 'compileTestJava', 'test']) {
         dependsOn tasks.named('devTransformerJar')
     }
 }
@@ -363,6 +363,7 @@ tasks.register('verifyBootstrapJar') {
                 'META-INF/services/cpw.mods.modlauncher.api.ITransformationService',
                 'META-INF/services/net.minecraftforge.forgespi.locating.IModLocator',
                 'com/github/yimeng261/maidspell/bootstrap/HurtHeadTransformationService.class',
+                'com/github/yimeng261/maidspell/bootstrap/AnchorWriteSites.class',
                 'com/github/yimeng261/maidspell/bootstrap/MaidSpellNestedModLocator.class',
                 'META-INF/maidspell/maidspell-mod.jar'
         ]
@@ -406,8 +407,9 @@ tasks.withType(JavaCompile).configureEach {
 def maidSpellCompileRefmap = layout.buildDirectory.file('tmp/compileJava/compileJava-refmap.json')
 tasks.named('compileJava').configure {
     outputs.file(maidSpellCompileRefmap)
-    // Older Gradle execution history may not contain the declared refmap output.
-    // Force annotation processing to run when that file is missing.
+    // The Mixin processor emits one refmap for the entire source set. An incremental
+    // compile can omit entries or leave no refmap when only non-Mixin sources change.
+    options.incremental = false
     outputs.upToDateWhen { maidSpellCompileRefmap.get().asFile.isFile() }
 }
 
