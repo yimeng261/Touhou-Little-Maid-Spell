@@ -5,6 +5,8 @@ import com.github.yimeng261.maidspell.api.IBossSyncedDataGuard;
 import com.github.yimeng261.maidspell.mixin.accessor.LivingEntityHealthAccessor;
 import com.github.yimeng261.maidspell.utils.MaidDamageProcessor;
 import com.github.yimeng261.maidspell.utils.MaidHealthWriteGuard;
+import com.github.yimeng261.maidspell.utils.SoulBookHealthProtection;
+import com.github.yimeng261.maidspell.api.MaidHealthDataItem;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +22,17 @@ public abstract class SynchedEntityDataHealthMixin {
     @Shadow
     private Entity entity;
 
+    @Shadow
+    protected abstract <T> SynchedEntityData.DataItem<T> getItem(EntityDataAccessor<T> accessor);
+
+    @Inject(method = "createDataItem", at = @At("RETURN"))
+    private <T> void maidspell$bindMaidHealthEntry(EntityDataAccessor<T> accessor, T value, CallbackInfo ci) {
+        if (this.entity instanceof EntityMaid maid && !maid.level().isClientSide()
+                && maidspell$isHealthAccessor(accessor)) {
+            ((MaidHealthDataItem) getItem(accessor)).maidspell$bindHealthOwner(maid);
+        }
+    }
+
     @Inject(method = "set(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;Z)V",
             at = @At("HEAD"),
             cancellable = true)
@@ -29,16 +42,20 @@ public abstract class SynchedEntityDataHealthMixin {
             ci.cancel();
             return;
         }
-        if (MaidHealthWriteGuard.isBypassing()) {
+        if (!(this.entity instanceof EntityMaid maid) || maid.level().isClientSide()
+                || !maidspell$isHealthAccessor(accessor)) {
             return;
         }
-        if (!maidspell$isHealthAccessor(accessor)) {
+        if (SoulBookHealthProtection.isProtected(maid)) {
+            if (!(value instanceof Float requestedHealth) || !Float.isFinite(requestedHealth)
+                    || requestedHealth < maid.getHealth()
+                    && !MaidHealthWriteGuard.permits(maid, getItem(accessor), requestedHealth)) {
+                ci.cancel();
+            }
             return;
         }
-        if (!(value instanceof Float requestedHealth)) {
-            return;
-        }
-        if (!(this.entity instanceof EntityMaid maid) || maid.level().isClientSide()) {
+        if (!(value instanceof Float requestedHealth)
+                || MaidHealthWriteGuard.permits(maid, getItem(accessor), requestedHealth)) {
             return;
         }
 
@@ -50,7 +67,7 @@ public abstract class SynchedEntityDataHealthMixin {
         MaidDamageProcessor.MaidHealthChange healthChange = MaidDamageProcessor.processMaidHealthDecrease(maid, requestedHealth);
         ci.cancel();
         if (healthChange.writeHealth()) {
-            MaidHealthWriteGuard.runBypassing(() -> maid.getEntityData().set(maidspell$healthAccessor(), healthChange.health(), force));
+            MaidHealthWriteGuard.write(maid, maidspell$healthAccessor(), healthChange.health(), force);
         }
     }
 

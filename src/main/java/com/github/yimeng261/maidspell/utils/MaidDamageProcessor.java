@@ -62,12 +62,21 @@ public final class MaidDamageProcessor {
     }
 
     public static MaidHealthChange processMaidHealthDecrease(EntityMaid maid, float requestedHealth) {
+        return processMaidHealthDecrease(maid, requestedHealth, false);
+    }
+
+    static MaidHealthChange processSettledMaidDamage(EntityMaid maid, float requestedHealth) {
+        return processMaidHealthDecrease(maid, requestedHealth, true);
+    }
+
+    private static MaidHealthChange processMaidHealthDecrease(EntityMaid maid, float requestedHealth,
+                                                              boolean settledDamage) {
         float currentHealth = maid.getHealth();
         DataItem dataItem = new DataItem(maid, currentHealth - requestedHealth);
 
         processSilverCercis(dataItem);
 
-        if (!isCommonHurt(requestedHealth, maid)) {
+        if (!settledDamage && !isCommonHurt(requestedHealth, maid)) {
             return MaidHealthChange.block();
         }
 

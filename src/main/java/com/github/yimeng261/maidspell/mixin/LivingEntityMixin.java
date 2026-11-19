@@ -11,6 +11,7 @@ import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.utils.FoxLeafOwnerEffectHelper;
 import com.github.yimeng261.maidspell.utils.MaidDamageProcessor;
 import com.github.yimeng261.maidspell.utils.MaidHealthWriteGuard;
+import com.github.yimeng261.maidspell.utils.SoulBookHealthProtection;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -65,6 +66,11 @@ public abstract class LivingEntityMixin {
     @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
     private void onSetHealth(float health, CallbackInfo ci) {
         LivingEntity entity = (LivingEntity) (Object) this;
+        if (entity instanceof EntityMaid maid && SoulBookHealthProtection.isProtected(maid)
+                && (!Float.isFinite(health) || health < maid.getHealth())) {
+            ci.cancel();
+            return;
+        }
 
         //处理heal
         float oldHealth = -114514;
@@ -120,7 +126,7 @@ public abstract class LivingEntityMixin {
 
         MaidDamageProcessor.MaidHealthChange healthChange = MaidDamageProcessor.processMaidHealthDecrease(maid, health);
         if (healthChange.writeHealth()) {
-            MaidHealthWriteGuard.runBypassing(() -> maid.getEntityData().set(DATA_HEALTH_ID, healthChange.health()));
+            MaidHealthWriteGuard.write(maid, DATA_HEALTH_ID, healthChange.health(), false);
         }
 
         ci.cancel();
