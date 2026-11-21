@@ -605,6 +605,7 @@
   "travelerstitles.structure.touhou_little_maid_spell.starfall_garden.color": "e2b8ff",
   "travelerstitles.structure.touhou_little_maid_spell.hidden_retreat": "隐世之境",
   "travelerstitles.structure.touhou_little_maid_spell.hidden_retreat.color": "f2b7d9",
+  "travelerstitles.touhou_little_maid_spell.the_retreat": "归隐之地",
   "commands.touhou_little_maid_spell.retreat_maid.status": "玩家 %s 的隐世女仆认领记录：%s",
   "commands.touhou_little_maid_spell.retreat_maid.reset": "已重置玩家 %s 的隐世女仆认领记录；原有记录：%s。现有女仆和建筑保持不变。"
 }

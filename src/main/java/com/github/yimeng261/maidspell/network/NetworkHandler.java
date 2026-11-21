@@ -7,6 +7,8 @@ import com.github.yimeng261.maidspell.network.message.EnderPocketMaidSnapshotMes
 import com.github.yimeng261.maidspell.network.message.EnderPocketRequestMessage;
 import com.github.yimeng261.maidspell.network.message.MaidClientRemovalGuardMessage;
 import com.github.yimeng261.maidspell.network.message.MaidEntityRestoreMessage;
+import com.github.yimeng261.maidspell.network.message.RetreatTransitionAckMessage;
+import com.github.yimeng261.maidspell.network.message.RetreatTransitionMessage;
 import com.github.yimeng261.maidspell.network.message.TransmogNecklaceMessage;
 import com.github.yimeng261.maidspell.network.message.TravelerTitlesStructureMessage;
 import com.github.yimeng261.maidspell.network.message.WinefoxChallengeConfigMessage;
@@ -23,7 +25,7 @@ import java.util.Optional;
  * 网络消息处理器
  */
 public class NetworkHandler {
-    private static final String PROTOCOL_VERSION = "11";
+    private static final String PROTOCOL_VERSION = "14";
     
     @SuppressWarnings("removal")
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -133,6 +135,24 @@ public class NetworkHandler {
                 WinefoxProgressMessage::decode,
                 WinefoxProgressMessage::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT)
+        );
+
+        CHANNEL.registerMessage(
+                id++,
+                RetreatTransitionMessage.class,
+                RetreatTransitionMessage::encode,
+                RetreatTransitionMessage::decode,
+                RetreatTransitionMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT)
+        );
+
+        CHANNEL.registerMessage(
+                id++,
+                RetreatTransitionAckMessage.class,
+                RetreatTransitionAckMessage::encode,
+                RetreatTransitionAckMessage::decode,
+                RetreatTransitionAckMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER)
         );
 
     }

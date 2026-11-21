@@ -55,6 +55,9 @@ public class WindSeekingBell extends Item {
         player.startUsingItem(hand);
 
         if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
+            if (RetreatTransition.isPending(serverPlayer)) {
+                return InteractionResultHolder.success(itemStack);
+            }
             BlockPos playerPos = player.blockPosition();
 
             // Shift+右键：从归隐之地返回主世界
@@ -92,11 +95,12 @@ public class WindSeekingBell extends Item {
         MinecraftServer server = player.server;
         ServerLevel retreatLevel = PlayerRetreatManager.getLoadedPlayerRetreat(server, player.getUUID());
         if (retreatLevel == null) {
+            ServerLevel source = player.serverLevel();
             UUID playerUUID = player.getUUID();
             PlayerRetreatManager.getOrCreatePlayerRetreatAsync(server, playerUUID).whenComplete((createdLevel, throwable) ->
                     server.execute(() -> {
                         ServerPlayer currentPlayer = server.getPlayerList().getPlayer(playerUUID);
-                        if (currentPlayer == null) {
+                        if (currentPlayer != player || currentPlayer.level() != source) {
                             return;
                         }
 
@@ -108,18 +112,12 @@ public class WindSeekingBell extends Item {
                             return;
                         }
 
-                        TheRetreatDimension.teleportToRetreat(currentPlayer, createdLevel);
-                        currentPlayer.displayClientMessage(
-                                Component.translatable("item.touhou_little_maid_spell.wind_seeking_bell.entered_retreat")
-                                        .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+                        RetreatTransition.enter(currentPlayer, createdLevel);
                     }));
             return;
         }
 
-        TheRetreatDimension.teleportToRetreat(player, retreatLevel);
-        player.displayClientMessage(
-            Component.translatable("item.touhou_little_maid_spell.wind_seeking_bell.entered_retreat")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        RetreatTransition.enter(player, retreatLevel);
     }
 
     private void teleportToSharedRetreat(ServerPlayer player) {
@@ -130,11 +128,12 @@ public class WindSeekingBell extends Item {
             return;
         }
 
+        ServerLevel source = player.serverLevel();
         UUID playerUUID = player.getUUID();
         PlayerRetreatManager.getOrCreateSharedRetreatAsync(server).whenComplete((createdLevel, throwable) ->
                 server.execute(() -> {
                     ServerPlayer currentPlayer = server.getPlayerList().getPlayer(playerUUID);
-                    if (currentPlayer == null) {
+                    if (currentPlayer != player || currentPlayer.level() != source) {
                         return;
                     }
 
@@ -169,10 +168,7 @@ public class WindSeekingBell extends Item {
                             .withStyle(ChatFormatting.LIGHT_PURPLE), true);
         }
 
-        TheRetreatDimension.teleportToRetreat(player, sharedRetreat);
-        player.displayClientMessage(
-                Component.translatable("item.touhou_little_maid_spell.wind_seeking_bell.entered_retreat")
-                        .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        RetreatTransition.enter(player, sharedRetreat);
     }
 
     /**

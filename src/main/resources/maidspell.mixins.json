@@ -110,6 +110,7 @@
   ],
   "client": [
     "explorerscompass.StructureUtilsMixin",
+    "travelerstitles.TitleRenderManagerMixin",
     "client.ClientPacketListenerMixin",
     "client.AnchorClientLevelMixin",
     "iss.ClientMagicDataMixin",

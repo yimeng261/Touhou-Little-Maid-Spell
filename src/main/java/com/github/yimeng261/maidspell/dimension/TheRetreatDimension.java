@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.portal.PortalInfo;
 import net.minecraft.core.Direction;
@@ -164,8 +165,7 @@ public class TheRetreatDimension {
         return player.level().dimension().equals(playerRetreat);
     }
     /**
-     * 查找安全的传送位置。采用单列二分搜索估算落点，再在估算值附近做极小范围校正，把开销压到 O(logH) 级别，
-     * 避免邻列扫描和高度图查询。
+     * 查找安全的传送位置。优先复用目标坐标或密度估算的落点，估算位置被占用时使用落点区块的高度图。
      */
     private static BlockPos findSafePosition(ServerLevel level, BlockPos targetPos) {
         int fallbackY = Math.max(level.getSeaLevel() + 5, 100);
@@ -179,7 +179,20 @@ public class TheRetreatDimension {
 
             DensityFunction depthFn = level.getChunkSource().randomState().router().depth();
             int estimatedY = estimateSurfaceHeight(depthFn, targetPos.getX(), targetPos.getZ(), level);
-            return new BlockPos(targetPos.getX(), estimatedY, targetPos.getZ());
+            BlockPos estimatedPos = new BlockPos(targetPos.getX(), estimatedY, targetPos.getZ());
+            if (isSafeStandingPosition(level, estimatedPos)) {
+                return estimatedPos;
+            }
+
+            // Density does not account for every placed block, cave or overhang.
+            int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, targetPos.getX(), targetPos.getZ());
+            BlockPos surfacePos = new BlockPos(targetPos.getX(), surfaceY, targetPos.getZ());
+            if (isSafeStandingPosition(level, surfacePos)) {
+                return surfacePos;
+            }
+            if (!level.isOutsideBuildHeight(surfaceY + 1) && surfaceY >= level.getMinBuildHeight() + 1) {
+                fallbackY = Math.max(fallbackY, surfaceY);
+            }
         } catch (Exception e) {
             MaidSpellMod.LOGGER.error("Error while finding safe position at {}: {}", targetPos, e.getMessage(), e);
         }
@@ -269,6 +282,8 @@ public class TheRetreatDimension {
             // 重新定位实体到目标位置
             Entity repositioned = repositionEntity.apply(false);
             if (repositioned != null) {
+                repositioned.setDeltaMovement(Vec3.ZERO);
+                repositioned.resetFallDistance();
                 repositioned.moveTo(
                         targetPos.getX() + 0.5,
                         targetPos.getY(),

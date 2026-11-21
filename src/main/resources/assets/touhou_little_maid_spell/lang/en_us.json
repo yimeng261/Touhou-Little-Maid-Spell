@@ -605,6 +605,7 @@
   "travelerstitles.structure.touhou_little_maid_spell.starfall_garden.color": "e2b8ff",
   "travelerstitles.structure.touhou_little_maid_spell.hidden_retreat": "Hidden Retreat",
   "travelerstitles.structure.touhou_little_maid_spell.hidden_retreat.color": "f2b7d9",
+  "travelerstitles.touhou_little_maid_spell.the_retreat": "The Retreat",
   "commands.touhou_little_maid_spell.retreat_maid.status": "Hidden Retreat maid claimed by %s: %s",
   "commands.touhou_little_maid_spell.retreat_maid.reset": "Reset Hidden Retreat maid claim for %s; previous claim: %s. Existing maids and buildings are unchanged."
 }
