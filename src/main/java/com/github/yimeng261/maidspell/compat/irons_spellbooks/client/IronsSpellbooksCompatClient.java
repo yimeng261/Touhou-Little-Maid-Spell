@@ -32,6 +32,7 @@ public final class IronsSpellbooksCompatClient {
         WinefoxMaidAnimationStates.register();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(PalmBlackHoleSoundInstance.class);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(WinefoxBossMusicController.class);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(WinefoxStarTrail.class);
         // 坐姿常驻 BGM（「星途终岸」）。和战斗 BGM 各自持有实例，靠 PlaySoundEvent 那道
         // 共用的静音闸门 + tick 里的「战斗优先」判定互斥，见两个类的注释。
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(WinefoxSeatedAmbienceController.class);
