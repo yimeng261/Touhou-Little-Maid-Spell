@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -43,8 +44,10 @@ public class YueLinglanBlockEntity extends BlockEntity {
     private static final double MIN_PARTICLE_DISTANCE_TO_STRUCTURE = 48.0;
     private static final double MIN_PARTICLE_DISTANCE_TO_STRUCTURE_SQR =
         MIN_PARTICLE_DISTANCE_TO_STRUCTURE * MIN_PARTICLE_DISTANCE_TO_STRUCTURE;
+    private static final double BOUNDING_BOX_CHECK_RANGE_SQR = 256.0 * 256.0;
     private static final Map<StructureSearchCacheKey, StructureSearchCacheEntry> STRUCTURE_SEARCH_CACHE =
         new ConcurrentHashMap<>();
+    private static volatile long lastUncachedSearchTick = Long.MIN_VALUE;
 
     @Nullable
     private BlockPos cachedStructurePos;
@@ -88,8 +91,13 @@ public class YueLinglanBlockEntity extends BlockEntity {
         }
 
         if (!structureSearchComplete) {
+            StructureSearchCacheEntry searchResult = tryFindNearestTrackedStructure(level, pos);
+            if (searchResult == null) {
+                // 本 tick 已有其他未缓存结构查询占用预算，留待后续 tick 再查，避免主线程突发卡顿
+                return;
+            }
             structureSearchComplete = true;
-            cachedStructurePos = findNearestTrackedStructure(level, pos);
+            cachedStructurePos = searchResult.structurePos();
             if (cachedStructurePos != null) {
                 cachedStructureBoundingBox = resolveStructureBoundingBox(level);
                 if (isWithinSuppressionRange(pos)) {
@@ -109,14 +117,18 @@ public class YueLinglanBlockEntity extends BlockEntity {
             return;
         }
 
+        double dx = cachedStructurePos.getX() + 0.5 - (pos.getX() + 0.5);
+        double dz = cachedStructurePos.getZ() + 0.5 - (pos.getZ() + 0.5);
+        double horizontalDistanceSqr = dx * dx + dz * dz;
+        if (cachedStructureBoundingBox == null && horizontalDistanceSqr <= BOUNDING_BOX_CHECK_RANGE_SQR) {
+            cachedStructureBoundingBox = resolveStructureBoundingBox(level);
+        }
+
         if (isWithinSuppressionRange(pos)) {
             structureTrailDisabled = true;
             return;
         }
 
-        double dx = cachedStructurePos.getX() + 0.5 - (pos.getX() + 0.5);
-        double dz = cachedStructurePos.getZ() + 0.5 - (pos.getZ() + 0.5);
-        double horizontalDistanceSqr = dx * dx + dz * dz;
         if (horizontalDistanceSqr <= MIN_PARTICLE_DISTANCE_TO_STRUCTURE_SQR) {
             return;
         }
@@ -170,16 +182,23 @@ public class YueLinglanBlockEntity extends BlockEntity {
     }
 
     @Nullable
-    private BlockPos findNearestTrackedStructure(ServerLevel level, BlockPos origin) {
+    private StructureSearchCacheEntry tryFindNearestTrackedStructure(ServerLevel level, BlockPos origin) {
         StructureSearchCacheKey key = StructureSearchCacheKey.create(level, origin);
         StructureSearchCacheEntry cached = STRUCTURE_SEARCH_CACHE.get(key);
         if (cached != null) {
-            return cached.structurePos();
+            return cached;
         }
 
+        long serverTick = level.getServer().getTickCount();
+        if (lastUncachedSearchTick == serverTick) {
+            return null;
+        }
+        lastUncachedSearchTick = serverTick;
+
         BlockPos structurePos = level.findNearestMapStructure(ELVEN_REALM_TAG, origin, STRUCTURE_SEARCH_RADIUS, false);
-        STRUCTURE_SEARCH_CACHE.put(key, new StructureSearchCacheEntry(structurePos));
-        return structurePos;
+        StructureSearchCacheEntry entry = new StructureSearchCacheEntry(structurePos);
+        STRUCTURE_SEARCH_CACHE.put(key, entry);
+        return entry;
     }
 
     public static void clearStructureSearchCache(ServerLevel level) {
@@ -188,6 +207,7 @@ public class YueLinglanBlockEntity extends BlockEntity {
 
     public static void clearAllStructureSearchCaches() {
         STRUCTURE_SEARCH_CACHE.clear();
+        lastUncachedSearchTick = Long.MIN_VALUE;
     }
 
     @SubscribeEvent
@@ -213,16 +233,22 @@ public class YueLinglanBlockEntity extends BlockEntity {
             return null;
         }
 
+        // 仅读取已加载区块中的 2D StructureStart，绝不触发远程区块同步加载；
+        // 同时规避 findNearestMapStructure 返回 Y=0 导致 3D getStructureAt 恒无效的问题。
+        LevelChunk chunk = level.getChunkSource().getChunkNow(
+                cachedStructurePos.getX() >> 4,
+                cachedStructurePos.getZ() >> 4);
+        if (chunk == null) {
+            return null;
+        }
+
         var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOptional(ELVEN_REALM_ID);
         if (structure.isEmpty()) {
             return null;
         }
 
-        StructureStart start = level.structureManager().getStructureAt(cachedStructurePos, structure.get());
-        if (!start.isValid()) {
-            start = level.structureManager().getStructureWithPieceAt(cachedStructurePos, structure.get());
-        }
-        return start.isValid() ? start.getBoundingBox() : null;
+        StructureStart start = chunk.getStartForStructure(structure.get());
+        return start != null && start.isValid() ? start.getBoundingBox() : null;
     }
 
     private boolean isInsideTrackedStructure(ServerLevel level, BlockPos pos) {
