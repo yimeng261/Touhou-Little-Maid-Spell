@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.player;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.mojang.serialization.Dynamic;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
@@ -22,6 +23,7 @@ import java.io.File;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -83,6 +85,40 @@ public final class OfflinePlayerDataScan {
         playerDimensions = dimensions;
     }
 
+    /** 单人或局域网房主的所在维度；{@code player} 为 null 表示 level.dat 里的房主记录缺少 UUID */
+    public record HostPlayerDimension(@Nullable UUID player, ResourceKey<Level> dimension) {
+    }
+
+    /**
+     * 单人或局域网房主的所在维度：原版为房主读档时优先用 level.dat 的 Data.Player，而不是 playerdata 下的文件。
+     * 不区分专用服务器：单人存档转到专用服务器后，读到的是转服前留下、不再更新的房主记录。
+     * 房主在线、没有房主记录或读取失败时返回 null。
+     */
+    @Nullable
+    public static HostPlayerDimension hostPlayerDimension(MinecraftServer server) {
+        File levelDat = server.getWorldPath(LevelResource.LEVEL_DATA_FILE).toFile();
+        if (!levelDat.isFile()) {
+            return null;
+        }
+        List<String> hostPath = List.of("Data", "Player");
+        CompoundTag root = readFields(levelDat,
+                new FieldSelector(hostPath, StringTag.TYPE, "Dimension"),
+                new FieldSelector(hostPath, IntArrayTag.TYPE, "UUID"));
+        if (root == null) {
+            return null;
+        }
+        CompoundTag hostTag = root.getCompound("Data").getCompound("Player");
+        ResourceKey<Level> dimension = parseDimensionKey(hostTag);
+        if (dimension == null) {
+            return null;
+        }
+        UUID host = hostTag.hasUUID("UUID") ? hostTag.getUUID("UUID") : null;
+        if (host != null && server.getPlayerList().getPlayer(host) != null) {
+            return null;
+        }
+        return new HostPlayerDimension(host, dimension);
+    }
+
     static synchronized void clear() {
         playerDimensions = null;
     }
@@ -90,14 +126,20 @@ public final class OfflinePlayerDataScan {
     /** 只读出所在维度和锚定记录两项；存档损坏时跳过这个玩家，不影响开服 */
     @Nullable
     private static CompoundTag readNeededFields(File file) {
-        CollectFields collector = new CollectFields(
+        return readFields(file,
                 new FieldSelector(StringTag.TYPE, "Dimension"),
                 new FieldSelector(AttachmentHolder.ATTACHMENTS_NBT_KEY, CompoundTag.TYPE, ChunkLoadingData.ATTACHMENT_ID.toString()));
+    }
+
+    /** 只读出选中的字段；文件损坏时返回 null，不影响开服 */
+    @Nullable
+    private static CompoundTag readFields(File file, FieldSelector... selectors) {
+        CollectFields collector = new CollectFields(selectors);
         try {
             NbtIo.parseCompressed(file.toPath(), collector, NbtAccounter.create(MAX_COLLECTED_BYTES));
         } catch (Exception e) {
             // 与原版读玩家存档一致：截断、深度超限等也会以运行时异常抛出
-            MaidSpellMod.LOGGER.warn("读取玩家存档失败，跳过: {}", file.getName(), e);
+            MaidSpellMod.LOGGER.warn("读取存档文件失败，跳过: {}", file.getName(), e);
             return null;
         }
         Tag result = collector.getResult();

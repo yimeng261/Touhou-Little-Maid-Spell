@@ -106,7 +106,12 @@ public class RetreatDimensionData extends SavedData {
             return tag;
         }
 
+        @Nullable
         public static DimensionInfo load(CompoundTag tag) {
+            if (!tag.hasUUID("PlayerUUID")) {
+                MaidSpellMod.LOGGER.warn("Skipping corrupted retreat dimension entry without valid PlayerUUID");
+                return null;
+            }
             UUID playerUUID = tag.getUUID("PlayerUUID");
             long createdTime = tag.getLong("CreatedTime");
             long lastAccessTime = tag.getLong("LastAccessTime");
@@ -184,7 +189,9 @@ public class RetreatDimensionData extends SavedData {
             for (Tag element : list) {
                 CompoundTag dimensionTag = (CompoundTag) element;
                 DimensionInfo info = DimensionInfo.load(dimensionTag);
-                data.playerDimensions.put(info.playerUUID, info);
+                if (info != null) {
+                    data.playerDimensions.put(info.playerUUID, info);
+                }
             }
         }
 
@@ -304,10 +311,7 @@ public class RetreatDimensionData extends SavedData {
      * 标记玩家维度的结构已生成并记下位置（私人模式持久化），位置供寻风之铃作搜索中心
      */
     public void markStructureGenerated(UUID playerUUID, BlockPos pos) {
-        DimensionInfo info = playerDimensions.get(playerUUID);
-        if (info == null) {
-            return;
-        }
+        DimensionInfo info = playerDimensions.computeIfAbsent(playerUUID, DimensionInfo::new);
         if (!info.structureGenerated) {
             info.structureGenerated = true;
             info.foundStructurePos = pos;
@@ -325,9 +329,11 @@ public class RetreatDimensionData extends SavedData {
      * 设置玩家已找到的结构位置
      */
     public void setFoundStructurePos(UUID playerUUID, @Nullable BlockPos pos) {
-        DimensionInfo info = playerDimensions.get(playerUUID);
+        DimensionInfo info = pos == null
+            ? playerDimensions.get(playerUUID)
+            : playerDimensions.computeIfAbsent(playerUUID, DimensionInfo::new);
         if (info != null) {
-            info.foundStructurePos = pos;
+            info.foundStructurePos = pos == null ? null : pos.immutable();
             setDirty();
             MaidSpellMod.LOGGER.info("Saved found structure position for player {}: {}", playerUUID, pos);
         }

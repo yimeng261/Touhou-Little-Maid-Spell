@@ -4,6 +4,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.trading.ItemCost;
 import java.util.Optional;
@@ -206,6 +207,8 @@ public final class WinefoxTrades {
      * 读档后由 {@link #rebuildKeepingUses} 恢复。
      */
     private static final class DailyQuotaTable extends MerchantOffers {
+        private static final String REFRESHED_GAME_TIME_TAG = "WinefoxRefreshedGameTime";
+        private static final String REFRESHED_DAY_TIME_TAG = "WinefoxRefreshedDayTime";
 
         /** 上一次清零时的世界游戏时间与世界时间；负数表示这张表刚造出来、还没记过。 */
         private long refreshedGameTime = -1L;
@@ -223,7 +226,13 @@ public final class WinefoxTrades {
          * 所以必须重新包一次，把「次数怎么算」这件事粘回去，而不是只把数据搬回来。
          */
         private DailyQuotaTable(List<MerchantOffer> source) {
+            this(source, -1L, -1L);
+        }
+
+        private DailyQuotaTable(List<MerchantOffer> source, long refreshedGameTime, long refreshedDayTime) {
             addAll(source);
+            this.refreshedGameTime = refreshedGameTime;
+            this.refreshedDayTime = refreshedDayTime;
         }
 
         @Override
@@ -264,10 +273,45 @@ public final class WinefoxTrades {
     }
 
     /**
+     * 把每日限购的刷新时间戳写进 {@code MerchantOffers.CODEC} 编出的报价标签，与报价一起落盘。
+     * 编码结果不是复合标签或这张表还没记过时间时什么都不写。
+     */
+    public static void writeDailyQuotaStamps(MerchantOffers offers, Tag offersTag) {
+        if (!(offers instanceof DailyQuotaTable table) || !(offersTag instanceof CompoundTag tag)) {
+            return;
+        }
+        if (table.refreshedGameTime >= 0L) {
+            tag.putLong(DailyQuotaTable.REFRESHED_GAME_TIME_TAG, table.refreshedGameTime);
+        }
+        if (table.refreshedDayTime >= 0L) {
+            tag.putLong(DailyQuotaTable.REFRESHED_DAY_TIME_TAG, table.refreshedDayTime);
+        }
+    }
+
+    /**
+     * 按当前代码重建报价并包回每日限购表，让旧存档获得新增商品，同时保留每日限购刷新时间戳。
+     */
+    public static MerchantOffers rebuildKeepingUses(MerchantOffers saved, Tag offersTag, boolean equipmentUnlocked) {
+        CompoundTag tag = offersTag instanceof CompoundTag compound ? compound : new CompoundTag();
+        long refreshedGameTime = tag.contains(DailyQuotaTable.REFRESHED_GAME_TIME_TAG, Tag.TAG_LONG)
+                ? tag.getLong(DailyQuotaTable.REFRESHED_GAME_TIME_TAG) : -1L;
+        long refreshedDayTime = tag.contains(DailyQuotaTable.REFRESHED_DAY_TIME_TAG, Tag.TAG_LONG)
+                ? tag.getLong(DailyQuotaTable.REFRESHED_DAY_TIME_TAG) : -1L;
+        return rebuildKeepingUses(saved, equipmentUnlocked, refreshedGameTime, refreshedDayTime);
+    }
+
+    /**
      * 按当前代码重建报价并包回每日限购表，让旧存档获得新增商品。
      * 按结果和代价匹配旧报价，保留使用次数而不依赖行序。
      */
     public static MerchantOffers rebuildKeepingUses(MerchantOffers saved, boolean equipmentUnlocked) {
+        long refreshedGameTime = saved instanceof DailyQuotaTable table ? table.refreshedGameTime : -1L;
+        long refreshedDayTime = saved instanceof DailyQuotaTable table ? table.refreshedDayTime : -1L;
+        return rebuildKeepingUses(saved, equipmentUnlocked, refreshedGameTime, refreshedDayTime);
+    }
+
+    private static MerchantOffers rebuildKeepingUses(MerchantOffers saved, boolean equipmentUnlocked,
+                                                     long refreshedGameTime, long refreshedDayTime) {
         List<MerchantOffer> rebuilt = new ArrayList<>();
         // rows() 返回的就是 MerchantOffers（本身是 List<MerchantOffer>），不必再包一层。
         for (MerchantOffer fresh : rows(equipmentUnlocked)) {
@@ -283,7 +327,7 @@ public final class WinefoxTrades {
                     Math.min(previous.getUses(), fresh.getMaxUses()),
                     fresh.getMaxUses(), 0, 0.0F, previous.getDemand()));
         }
-        return new DailyQuotaTable(rebuilt);
+        return new DailyQuotaTable(rebuilt, refreshedGameTime, refreshedDayTime);
     }
 
     @Nullable

@@ -455,6 +455,18 @@ public class PlayerRetreatManager {
             }
         });
 
+        // 单人或局域网房主的数据以 level.dat 的 Data.Player 为准，需一并扫描
+        OfflinePlayerDataScan.HostPlayerDimension host = OfflinePlayerDataScan.hostPlayerDimension(server);
+        if (host != null && TheRetreatDimension.isRetreatDimension(host.dimension().location())) {
+            UUID ownerUUID = resolvePlayerDimensionOwner(host.dimension(), host.player());
+            if (host.player() != null) {
+                referencedPlayers.add(host.player());
+            } else if (ownerUUID != null) {
+                referencedPlayers.add(ownerUUID);
+            }
+            retreatDimensions.putIfAbsent(host.dimension(), ownerUUID);
+        }
+
         // 锚定核心女仆所在的归隐之地也要预载，否则其中的强加载区块开服后不会恢复
         ChunkLoadingData.collectAllByOwner(server).forEach((owner, anchors) -> {
             for (ChunkLoadingData.LevelAndChunkPos anchor : anchors.values()) {

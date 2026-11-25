@@ -4630,7 +4630,10 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (this.offers != null && !this.offers.isEmpty()) {
             MerchantOffers.CODEC.encodeStart(this.registryAccess().createSerializationContext(NbtOps.INSTANCE), this.offers)
                 .resultOrPartial(error -> com.github.yimeng261.maidspell.Global.LOGGER.warn("Failed to save Winefox offers: {}", error))
-                .ifPresent(encoded -> tag.put("Offers", encoded));
+                .ifPresent(encoded -> {
+                    WinefoxTrades.writeDailyQuotaStamps(this.offers, encoded);
+                    tag.put("Offers", encoded);
+                });
         }
         tag.putInt(PLAYER_WIN_COUNT_TAG, this.playerWinCount);
         tag.putBoolean(SOLO_WIN_AFTER_REQUIRED_WINS_TAG, this.soloWinAfterRequiredWins);
@@ -4733,7 +4736,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             MerchantOffers.CODEC.parse(this.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag.get("Offers"))
                 .resultOrPartial(error -> com.github.yimeng261.maidspell.Global.LOGGER.warn("Failed to load Winefox offers: {}", error))
                 .ifPresent(savedOffers -> {
-                    this.offers = WinefoxTrades.rebuildKeepingUses(savedOffers, this.tradingUnlocked);
+                    this.offers = WinefoxTrades.rebuildKeepingUses(savedOffers, tag.get("Offers"), this.tradingUnlocked);
                     this.offersBuiltForUnlocked = this.tradingUnlocked;
                 });
         }
