@@ -95,14 +95,14 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
             return;
         }
         
-        // 检查是否应该激活符卡（有一定概率）
-        // 从已有的符卡物品中选择
+        // 检查是否应该激活符卡（仅在实际激活成功时提前返回，避免无符卡/符卡冷却中时 50% 空过）
         if (!data.hasActiveSpellCard() && Math.random() < SPELL_CARD_ACTIVATION_CHANCE) {
-            activateSpellCardFromInventory(maid, data, allDanmakuItems);
-            return;
+            if (activateSpellCardFromInventory(maid, data, allDanmakuItems)) {
+                return;
+            }
         }
 
-        if(!data.hasActiveSpellCard()){
+        if (!data.hasActiveSpellCard()) {
             performRandomFanShooting(maid, allDanmakuItems);
         }
 
@@ -331,8 +331,9 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
     
     /**
      * 从背包中的符卡物品激活符卡
+     * @return 是否成功激活了符卡
      */
-    private void activateSpellCardFromInventory(EntityMaid maid, MaidYHSpellData data, List<ItemStack> allItems) {
+    private boolean activateSpellCardFromInventory(EntityMaid maid, MaidYHSpellData data, List<ItemStack> allItems) {
         // 收集所有符卡物品
         List<ItemStack> spellCardItems = new ArrayList<>();
         for (ItemStack item : allItems) {
@@ -343,7 +344,7 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
         
         if (spellCardItems.isEmpty()) {
             // 没有符卡物品，不激活
-            return;
+            return false;
         }
         
         Collections.shuffle(spellCardItems, new Random(maid.getRandom().nextLong()));
@@ -356,8 +357,9 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
             data.activateSpellCard(wrapper);
             LOGGER.debug("[MaidSpell/YH] activate spell card maid={} tick={} item={} card={} target={}",
                     maid.getId(), maid.tickCount, selectedItemId, wrapper.modelId, describeTarget(data.getTarget()));
-            return;
+            return true;
         }
+        return false;
     }
     
     /**

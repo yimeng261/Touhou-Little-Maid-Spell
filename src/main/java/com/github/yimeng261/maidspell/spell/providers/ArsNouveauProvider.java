@@ -115,7 +115,6 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
         data.setCasting(true);
         data.setCastingTicks(0);
         data.setCurrentSpell(spell, selection.spellBook(), selection.slot(), selection.cooldownKey());
-        data.setSpellCooldown(selection.cooldownKey(), spell.getCost() / 2, maid);
 
         LOGGER.debug("[MaidSpell/Ars] Selected spell maid={} spell={} book={} slot={} cost={} cooldownKey={} target={}",
                 maid.getUUID(), describeSpell(spell), describeItem(selection.spellBook()), selection.slot(), spell.getCost(), selection.cooldownKey(), describeEntity(target));
@@ -349,12 +348,17 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
             }
             
             if (castSuccess) {
+                Spell castSpell = data.getCurrentSpell();
+                String cooldownKey = data.getCurrentSpellId();
+                if (castSpell != null && cooldownKey != null && !cooldownKey.isEmpty()) {
+                    data.setSpellCooldown(cooldownKey, Math.max(1, castSpell.getCost() / 2), maid);
+                }
                 LOGGER.debug("[MaidSpell/Ars] Spell cast succeeded maid={} spell={} book={} slot={}",
-                        maid.getUUID(), describeSpell(data.getCurrentSpell()), describeItem(spellBook), data.getCurrentSpellSlot());
+                        maid.getUUID(), describeSpell(castSpell), describeItem(spellBook), data.getCurrentSpellSlot());
                 SpringBloomReturnBauble.onSpellCast(
                     maid,
                     "ars_nouveau",
-                    data.getCurrentSpell() != null ? data.getCurrentSpell().name : null,
+                    castSpell != null ? castSpell.name : null,
                     target
                 );
                 // 播放音效

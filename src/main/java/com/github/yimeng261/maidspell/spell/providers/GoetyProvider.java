@@ -233,9 +233,18 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData,ItemSta
 
         // 即时法术特殊处理（只有非蓄力法术才可能是即时的）
         if (castDuration <= 0 && !(spell instanceof IChargingSpell)) {
-            executeInstantSpell(maid, spell);
-            setCooldown(maid, spell);
-            resetCastingState(maid, data);
+            try {
+                executeInstantSpell(maid, spell);
+                SpringBloomReturnBauble.onSpellCast(
+                        maid,
+                        "goety",
+                        getSpellId(spell),
+                        data.getTarget()
+                );
+                setCooldown(maid, spell);
+            } finally {
+                resetCastingState(maid, data);
+            }
             return;
         }
 
@@ -251,7 +260,12 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData,ItemSta
 
         // 通用逻辑
         initiateCastingState(maid, spell, castDuration);
-        startSpellExecution(maid, spell);
+        try {
+            startSpellExecution(maid, spell);
+        } catch (RuntimeException e) {
+            resetCastingState(maid, data);
+            throw e;
+        }
     }
 
     
@@ -489,11 +503,16 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData,ItemSta
 
     @Override
     protected void releaseProviderRuntimeReferences(EntityMaid maid, MaidGoetySpellData data) {
-        if (data != null) {
-            VirtualWandManager.release(data.getVirtualWandId());
-            data.setVirtualWandId(null);
+        try {
+            // 先执行 stopCasting（内含 spell.stopSpell + flushFocus），再释放虚拟法杖上下文，
+            // 防止 flushFocus 因上下文已被提前销毁而无法将聚晶变更回写进聚晶袋。
+            super.releaseProviderRuntimeReferences(maid, data);
+        } finally {
+            if (data != null && data.getVirtualWandId() != null) {
+                VirtualWandManager.release(data.getVirtualWandId());
+                data.setVirtualWandId(null);
+            }
         }
-        super.releaseProviderRuntimeReferences(maid, data);
     }
 
 

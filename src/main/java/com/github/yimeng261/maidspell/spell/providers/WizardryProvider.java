@@ -115,9 +115,9 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
             return;
         }
 
-        // 检查法术是否允许实体施放
-        if (!spell.canCastByEntity()) {
-            LOGGER.debug("法术 {} 不允许被实体施放", spell.getLocation());
+        // 检查法术是否能被任一女仆适配器施放（覆盖 ConjureArmor/ConjureItem/LocationCast/EntityCast）
+        if (!canCastWithAdapters(spell)) {
+            LOGGER.debug("法术 {} 没有可用的女仆施法适配器", spell.getLocation());
             return;
         }
 
@@ -248,7 +248,7 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
             if (!spell.isInstantCast() && WizardryEventBus.getInstance().fire(
                     new SpellCastEvent.Tick(SpellCastEvent.Sources.NPC, spell, maid, modifiers, ctx.castingTicks()))) {
                 LOGGER.debug("法术 {} 的持续施法事件被取消", spell.getLocation());
-                finishCasting(maid, data, false);
+                finishCasting(maid, data, true);
                 return;
             }
 
@@ -256,29 +256,28 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
             boolean success = castMaidAwareSpell(maid, data, ctx);
             if (!success) {
                 LOGGER.debug("法术 {} 施放失败", spell.getLocation());
-                finishCasting(maid, data, false);
+                finishCasting(maid, data, !spell.isInstantCast());
                 return;
             }
 
             if (spell.isInstantCast() || ctx.castingTicks() == 1) {
                 WizardryEventBus.getInstance().fire(new SpellCastEvent.Post(SpellCastEvent.Sources.NPC, spell, maid, modifiers));
                 sendSpellCastPacket(maid, data, modifiers);
+                SpringBloomReturnBauble.onSpellCast(
+                        maid,
+                        "ebwizardry",
+                        spell.getLocation().toString(),
+                        data.getTarget()
+                );
             }
 
-            SpringBloomReturnBauble.onSpellCast(
-                    maid,
-                    "ebwizardry",
-                    spell.getLocation().toString(),
-                    data.getTarget()
-            );
-
             if (spell.isInstantCast()) {
-                finishCasting(maid, data, false);
+                finishCasting(maid, data, true);
             }
         } catch (Exception e) {
             LOGGER.error("女仆 {} 施放法术 {} 时出错: {}",
                     maid.getName().getString(), spell.getLocation(), e.getMessage());
-            finishCasting(maid, data, false);
+            finishCasting(maid, data, true);
         }
     }
 
@@ -291,7 +290,7 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
             return;
         }
 
-        finishCasting(maid, data, false);
+        finishCasting(maid, data, true);
     }
 
     /**
@@ -371,7 +370,19 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
     }
 
     private boolean isMaidCombatSpell(Spell spell) {
-        return isAvailableSpell(spell);
+        return isAvailableSpell(spell) && canCastWithAdapters(spell);
+    }
+
+    private boolean canCastWithAdapters(Spell spell) {
+        if (spell == null) {
+            return false;
+        }
+        for (MaidWizardrySpellAdapter adapter : SPELL_ADAPTERS) {
+            if (adapter.supports(spell)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean castMaidAwareSpell(EntityMaid maid, MaidWizardrySpellData data, EntityCastContext ctx) {

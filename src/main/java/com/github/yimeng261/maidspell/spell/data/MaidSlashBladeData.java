@@ -119,7 +119,10 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     
     public void updateCooldowns() {
-        cooldown-=20;
+        super.updateCooldowns();
+        if (cooldown > 0) {
+            cooldown = Math.max(0, cooldown - 20);
+        }
     }
 
     @Override

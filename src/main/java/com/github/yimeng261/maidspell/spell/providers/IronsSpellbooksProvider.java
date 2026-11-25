@@ -210,8 +210,8 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
             if (data.isSpellOnCooldown(spellId)) {
                 return true;
             }
-            // 检查法术是否在黑名单中
-            if (Config.ironsSpellBlacklist != null && Config.ironsSpellBlacklist.contains(spellId)) {
+            // 检查法术是否在黑名单中（支持完整 ID 与 regex: 正则前缀）
+            if (isSpellBlacklisted(spellId)) {
                 LOGGER.debug("法术 {} 在黑名单中，女仆 {} 跳过施放", spellId, maid.getUUID());
                 return true;
             }
@@ -654,6 +654,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
         AbstractSpell spell = data.getCurrentCastingSpell().getSpell();
         clearMaidRecast(data, spell.getSpellId());
+        discardPendingTargetArea(data.getMagicData());
         setCooldown(maid, spell);
 
 
@@ -725,7 +726,8 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
                 targetPosition = Utils.moveToRelativeGroundLevel(maid.level(), targetPosition, 12);
                 magicData.setAdditionalCastData(new StarfallSpell.StarfallCastData(targetPosition));
             } else if (spellId.equals("irons_spellbooks:scorch")) {
-                // Scorch需要目标区域
+                // Scorch 需要目标区域；若已有未消费的旧 TargetedAreaEntity 则先清理，避免二次调用泄漏孤儿实体
+                discardPendingTargetArea(magicData);
                 float radius = 2.5f;
                 TargetedAreaEntity area = TargetedAreaEntity.createTargetAreaEntity(
                     maid.level(), targetPosition, radius, Utils.packRGB(spell.getTargetingColor()));
@@ -737,6 +739,39 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
         // 另见 UtilsMixin
         else {
             magicData.setAdditionalCastData(new TargetEntityCastData(target));
+        }
+    }
+
+    private static boolean isSpellBlacklisted(String spellId) {
+        List<String> blacklist = Config.ironsSpellBlacklist;
+        if (spellId == null || blacklist == null || blacklist.isEmpty()) {
+            return false;
+        }
+        for (String entry : blacklist) {
+            if (entry == null || entry.isEmpty()) {
+                continue;
+            }
+            if (entry.startsWith("regex:")) {
+                try {
+                    if (java.util.regex.Pattern.matches(entry.substring("regex:".length()), spellId)) {
+                        return true;
+                    }
+                } catch (java.util.regex.PatternSyntaxException ignored) {
+                    // 忽略无效正则配置
+                }
+            } else if (entry.equals(spellId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void discardPendingTargetArea(MagicData magicData) {
+        if (magicData != null && magicData.getAdditionalCastData() instanceof TargetAreaCastData oldArea) {
+            TargetedAreaEntity entity = oldArea.getCastingEntity();
+            if (entity != null && !entity.isRemoved()) {
+                entity.discard();
+            }
         }
     }
 
