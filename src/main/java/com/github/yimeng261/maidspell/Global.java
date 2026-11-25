@@ -5,6 +5,7 @@ import com.github.yimeng261.maidspell.api.IMaidSpellData;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.task.SpellCombatMeleeTask;
 import com.github.yimeng261.maidspell.utils.DataItem;
+import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.Holder;
 import net.minecraft.world.damagesource.DamageSource;
@@ -198,7 +199,7 @@ public class Global {
         }
 
         EntityMaid maid = context.getSourceMaid();
-        if (maid == null) {
+        if (maid == null || MaidSuppressionZone.suppresses(maid)) {
             return context;
         }
 

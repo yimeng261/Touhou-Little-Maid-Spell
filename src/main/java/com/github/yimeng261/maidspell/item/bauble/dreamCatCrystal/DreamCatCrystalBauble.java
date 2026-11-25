@@ -7,11 +7,13 @@ import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.mixin.LivingEntityAccessor;
 import com.github.yimeng261.maidspell.item.MaidSpellDataComponents;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
+import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.github.yimeng261.maidspell.utils.PortableTimerMath;
 import com.github.yimeng261.maidspell.utils.TrueDamageUtil;
 import com.mojang.logging.LogUtils;
@@ -35,6 +37,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import com.github.yimeng261.maidspell.compat.curios.CuriosCompat;
@@ -110,12 +113,15 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         Global.registerBaubleHurtHeadHandler(MaidSpellItems.DREAM_CAT_CRYSTAL.get(), context -> {
             if (TrueDamageUtil.isApplyingQueuedDamage()) return;
             EntityMaid maid = context.getSourceMaid();
-            if (maid == null) {
+            if (maid == null || MaidSuppressionZone.suppresses(maid)) {
                 return;
             }
 
             LivingEntity target = context.getTarget();
-            if (!IAuthoritativeHealth.combatAlive(target)) {
+            if (!IAuthoritativeHealth.combatAlive(target)
+                    || target instanceof Player
+                    || target instanceof EntityMaid
+                    || MaidSpellAllyResolver.areFriendly(maid, target)) {
                 return;
             }
 
@@ -142,8 +148,9 @@ public class DreamCatCrystalBauble implements IMaidBauble {
                         entity -> entity != maid
                                 && entity != target
                                 && IAuthoritativeHealth.combatAlive(entity)
-                                && !(entity instanceof net.minecraft.world.entity.player.Player)
+                                && !(entity instanceof Player)
                                 && !(entity instanceof EntityMaid)
+                                && !MaidSpellAllyResolver.areFriendly(maid, entity)
                 ).forEach(nearby -> TrueDamageUtil.dealTrueDamage(nearby, barrageDamage, maid));
             }
 
@@ -428,17 +435,20 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     // ========== 范围女仆强化 ==========
     private void applyRangeMaidBoost(LivingEntity sourceMaid) {
+        if (MaidSuppressionZone.suppresses(sourceMaid)) {
+            return;
+        }
         MinecraftServer server = sourceMaid.getServer();
         if (server == null) {
             return;
         }
         long expiry = PortableTimerMath.saturatingAdd(PortableTimerMath.overworldGameTime(server), 40L); // 40 tick 有效期（比 20tick 扫描间隔多 20tick 缓冲）
 
-        // 扫描 20 格内的女仆（排除自身）
+        // 扫描 20 格内的友方女仆（排除自身与敌对女仆）
         List<EntityMaid> nearbyMaids = sourceMaid.level().getEntitiesOfClass(
                 EntityMaid.class,
                 sourceMaid.getBoundingBox().inflate(20.0),
-                m -> m != sourceMaid && m.isAlive()
+                m -> m != sourceMaid && m.isAlive() && MaidSpellAllyResolver.areFriendly(sourceMaid, m)
         );
 
         for (EntityMaid nearMaid : nearbyMaids) {

@@ -8,6 +8,7 @@ import com.github.yimeng261.maidspell.item.MaidSpellDataComponents;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import com.github.yimeng261.maidspell.utils.DamageAbsorption;
+import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.github.yimeng261.maidspell.utils.PortableTimerMath;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -62,7 +63,7 @@ public class SpringBloomReturnBauble implements IMaidBauble {
     }
 
     public static void onSpellCast(EntityMaid maid, String modId, String spellId, LivingEntity target) {
-        if (maid == null || maid.level().isClientSide()) {
+        if (maid == null || maid.level().isClientSide() || MaidSuppressionZone.suppresses(maid)) {
             return;
         }
 
@@ -105,10 +106,15 @@ public class SpringBloomReturnBauble implements IMaidBauble {
             return;
         }
         if (target instanceof EntityMaid maid) {
-            tryTrigger(event, maid, maid, findEquippedStack(maid));
+            if (!MaidSuppressionZone.suppresses(maid)) {
+                tryTrigger(event, maid, maid, findEquippedStack(maid));
+            }
             return;
         }
         if (target instanceof Player player) {
+            if (MaidSuppressionZone.suppresses(player)) {
+                return;
+            }
             EntityMaid protector = selectOwnerProtector(player);
             if (protector != null) {
                 tryTrigger(event, protector, player, findEquippedStack(protector));
@@ -117,7 +123,7 @@ public class SpringBloomReturnBauble implements IMaidBauble {
     }
 
     private static void tryTrigger(LivingDamageEvent.Pre event, EntityMaid maid, LivingEntity protectedTarget, ItemStack stack) {
-        if (stack.isEmpty()) {
+        if (stack.isEmpty() || MaidSuppressionZone.suppresses(maid) || MaidSuppressionZone.suppresses(protectedTarget)) {
             return;
         }
 
@@ -162,6 +168,7 @@ public class SpringBloomReturnBauble implements IMaidBauble {
         return ownedMaids.values().stream()
                 .filter(maid -> maid != null && maid.isAlive() && maid.level() == player.level())
                 .filter(maid -> player.getUUID().equals(maid.getOwnerUUID()))
+                .filter(maid -> !MaidSuppressionZone.suppresses(maid))
                 .filter(maid -> !findEquippedStack(maid).isEmpty())
                 .max(Comparator.comparingInt(SpringBloomReturnBauble::getAvailableLayerCount))
                 .orElse(null);
