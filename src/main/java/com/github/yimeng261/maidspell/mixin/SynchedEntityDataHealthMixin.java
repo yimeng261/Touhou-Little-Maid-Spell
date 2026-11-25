@@ -83,9 +83,10 @@ public abstract class SynchedEntityDataHealthMixin {
             return;
         }
 
-        if (requestedHealth >= IAuthoritativeHealth.health(living)) {
-            // 被破愈咒锋记下的敌人回血被拦下
-            if (WoundRimeBladeBauble.handleWoundRimeMap(living, requestedHealth)) {
+        float currentHealth = IAuthoritativeHealth.health(living);
+        if (requestedHealth >= currentHealth) {
+            // 被破愈咒锋记下的敌人回血被拦下；血量不变的写入不消耗拦截次数
+            if (requestedHealth > currentHealth && WoundRimeBladeBauble.handleWoundRimeMap(living, requestedHealth)) {
                 ci.cancel();
             }
             return;

@@ -5,6 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.Global;
+import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.utils.TrueDamageUtil;
@@ -32,11 +33,13 @@ public class WoundRimeBladeBauble implements IMaidBauble {
     private static final Map<UUID, ConcurrentHashMap<TargetKey, Pair<Float, Integer>>> maidWoundRimeBladeMap = new ConcurrentHashMap<>();
 
     static {
-        Global.registerBaubleHurtHeadHandler(MaidSpellItems.WOUND_RIME_BLADE, context -> {
-            EntityMaid maid = context.getSourceMaid();
-            if (maid != null) {
-                updateWoundRimeMap(maid, context.getTarget(), context.getAmount());
+        // 挂在护甲、抗性、伤害吸收结算之后的 LivingDamageEvent.Post（受压制区统一管控），
+        // 避免把被护甲或抗性挡掉的伤害误扣入基准血量，并在下次命中时错转为真伤。
+        Global.baubleDamageHandlers.put(MaidSpellItems.WOUND_RIME_BLADE.get(), (event, maid) -> {
+            if (event.getNewDamage() > 0.0F) {
+                updateWoundRimeMap(maid, event.getEntity(), event.getNewDamage());
             }
+            return null;
         });
     }
 
@@ -47,38 +50,56 @@ public class WoundRimeBladeBauble implements IMaidBauble {
         }
     }
 
+    /**
+     * 记录女仆本次命中后目标应有的基准血量。
+     * @param damage 本次实际扣血量；调用时这笔伤害已经写进目标血量
+     */
     public static void updateWoundRimeMap(EntityMaid maid, LivingEntity entity, float damage) {
-        if (!(maid.level() instanceof ServerLevel)
+        if (maid == null || entity == null || damage <= 0.0F
+                || !(maid.level() instanceof ServerLevel)
                 || !(entity.level() instanceof ServerLevel)
                 || !BaubleStateManager.hasBauble(maid, MaidSpellItems.WOUND_RIME_BLADE)) {
             return;
         }
-        if (entity instanceof Player || entity instanceof EntityMaid) {
+        if (entity instanceof Player || entity instanceof EntityMaid
+                || MaidSpellAllyResolver.areFriendly(maid, entity)) {
             return;
         }
 
+        int addedTimes = Math.max(0, Config.woundRimeBladeRecordTimes);
         ConcurrentHashMap<TargetKey, Pair<Float, Integer>> targets = maidWoundRimeBladeMap.computeIfAbsent(
                 maid.getUUID(), ignored -> new ConcurrentHashMap<>());
         TargetKey targetKey = TargetKey.of(entity);
         float nowHealth = IAuthoritativeHealth.health(entity);
-        Pair<Float, Integer> record = targets.getOrDefault(
-                targetKey, new Pair<>(nowHealth, Config.woundRimeBladeRecordTimes));
-        float recordHealth = record.getA();
-        if (nowHealth > recordHealth) {
-            TrueDamageUtil.setNewHealth(entity, recordHealth, maid);
+        Pair<Float, Integer> existing = targets.get(targetKey);
+        int previousTimes = existing != null ? existing.getB() : 0;
+
+        float newHealth = nowHealth;
+        if (existing != null) {
+            // 目标若绕过 setHealth 回了血，本次命中后的血量不得高于记录基准减去本次伤害
+            float ceiling = Math.max(0.0F, existing.getA() - damage);
+            if (nowHealth > ceiling) {
+                TrueDamageUtil.setNewHealth(entity, ceiling, maid);
+                nowHealth = IAuthoritativeHealth.health(entity);
+            }
+            newHealth = Math.min(ceiling, nowHealth);
         }
-        float newHealth = Math.min(recordHealth, nowHealth) - damage;
-        targets.put(targetKey, new Pair<>(newHealth, record.getB() + Config.woundRimeBladeRecordTimes));
+        newHealth = Math.max(0.0F, newHealth);
+
+        int totalTimes = previousTimes + addedTimes;
+        if (totalTimes > 0) {
+            targets.put(targetKey, new Pair<>(newHealth, totalTimes));
+        }
     }
 
     /**
      * 处理破愈咒锋饰品
      * @param entity 实体
-     * @param health 健康值
+     * @param health 试图写入的新健康值
      * @return 是否取消治疗
      */
     public static boolean handleWoundRimeMap(LivingEntity entity, float health) {
-        if (!(entity.level() instanceof ServerLevel)) {
+        if (maidWoundRimeBladeMap.isEmpty() || !(entity.level() instanceof ServerLevel)) {
             return false;
         }
 
@@ -88,7 +109,8 @@ public class WoundRimeBladeBauble implements IMaidBauble {
             targets.computeIfPresent(targetKey, (ignored, record) -> {
                 shouldCancel.set(true);
                 int remaining = record.getB() - 1;
-                return remaining <= 0 ? null : new Pair<>(health, remaining);
+                // 拦下回血后保留原基准血量，不可用被拦下的高血量覆盖
+                return remaining <= 0 ? null : new Pair<>(record.getA(), remaining);
             });
             if (targets.isEmpty()) {
                 maidWoundRimeBladeMap.remove(maidId, targets);
