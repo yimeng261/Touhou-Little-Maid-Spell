@@ -59,7 +59,8 @@ public final class MaidSpellAllyResolver {
         if (hasExplicitTeamAlliance(first, second)) {
             return true;
         }
-        if ((couldHaveOwner(first) || couldHaveOwner(second)) && sharesAffinity(affinity(first), second)) {
+        if ((couldHaveOwner(first) || couldHaveOwner(second))
+                && sharesOwnerChain(first, resolveDirectOwner(first), null, second)) {
             return true;
         }
         return matchesAllyRules(first, second);
@@ -69,12 +70,31 @@ public final class MaidSpellAllyResolver {
      * 与 {@link #areFriendly} 判定相同，{@code caster} 一侧的主人链只算一次，供按同一个施法者过滤一批实体。
      */
     public static Predicate<Entity> friendlyTo(Entity caster) {
-        Affinity casterAffinity = affinity(caster);
+        DirectOwner casterDirect = resolveDirectOwner(caster);
+        Affinity casterAffinity = affinity(caster, casterDirect);
         boolean casterCouldHaveOwner = couldHaveOwner(caster);
         return target -> target == caster
                 || hasExplicitTeamAlliance(caster, target)
-                || ((casterCouldHaveOwner || couldHaveOwner(target)) && sharesAffinity(casterAffinity, target))
+                || ((casterCouldHaveOwner || couldHaveOwner(target))
+                        && sharesOwnerChain(caster, casterDirect, casterAffinity, target))
                 || matchesAllyRules(caster, target);
+    }
+
+    /**
+     * 两边主人链是否相交或队伍结盟。先看首跳：双方都没有主人、或一方的首跳主人就是对方时不展开整条链，
+     * 不分配集合；{@code firstAffinity} 为空时按需现算。
+     */
+    private static boolean sharesOwnerChain(Entity first, DirectOwner firstDirect, @Nullable Affinity firstAffinity,
+                                            Entity second) {
+        DirectOwner secondDirect = resolveDirectOwner(second);
+        if (firstDirect.isEmpty() && secondDirect.isEmpty()) {
+            return sharesTeam(first, second);
+        }
+        if (matchesDirectOwner(firstDirect, second) || matchesDirectOwner(secondDirect, first)) {
+            return true;
+        }
+        Affinity affinity = firstAffinity != null ? firstAffinity : affinity(first, firstDirect);
+        return sharesAffinity(affinity, second, secondDirect);
     }
 
     /** 外部模组请经 {@link MaidSpellAllies#registerRule} 注册，约定见 {@link MaidSpellAllies.AllyRule} */
@@ -108,8 +128,9 @@ public final class MaidSpellAllyResolver {
 
     private record Affinity(Set<UUID> ids, Set<Team> teams) { }
 
-    private static Affinity affinity(Entity entity) {
-        Set<UUID> ids = collectAffinityIds(entity);
+    private static Affinity affinity(Entity entity, DirectOwner direct) {
+        Set<UUID> ids = new HashSet<>();
+        collectAffinityIds(entity, direct, ids, new HashSet<>(), 0);
         Set<Team> teams = new HashSet<>();
         if (entity.getTeam() != null) teams.add(entity.getTeam());
         for (UUID id : ids) {
@@ -119,8 +140,8 @@ public final class MaidSpellAllyResolver {
         return new Affinity(ids, teams);
     }
 
-    private static boolean sharesAffinity(Affinity first, Entity second) {
-        Affinity other = affinity(second);
+    private static boolean sharesAffinity(Affinity first, Entity second, DirectOwner secondDirect) {
+        Affinity other = affinity(second, secondDirect);
         for (UUID id : other.ids()) {
             if (first.ids().contains(id)) return true;
         }
@@ -130,6 +151,18 @@ public final class MaidSpellAllyResolver {
             }
         }
         return false;
+    }
+
+    /** 双方都没有首跳主人时，{@link #sharesAffinity} 只剩比较两边自己的队伍，结果与此相同 */
+    private static boolean sharesTeam(Entity first, Entity second) {
+        Team firstTeam = first.getTeam();
+        Team secondTeam = second.getTeam();
+        return firstTeam != null && secondTeam != null
+                && (firstTeam.isAlliedTo(secondTeam) || secondTeam.isAlliedTo(firstTeam));
+    }
+
+    private static boolean matchesDirectOwner(DirectOwner direct, Entity other) {
+        return direct.owner() == other || other.getUUID().equals(direct.ownerId());
     }
 
     private static boolean hasExplicitTeamAlliance(Entity first, Entity second) {
@@ -147,9 +180,17 @@ public final class MaidSpellAllyResolver {
         if (player != null) {
             return isFriendlyPlayerDamage(target, player, direct != null && direct != player);
         }
-        return areFriendly(target, causing)
-                || areFriendly(target, direct)
-                || resolveResponsibleEntity(direct).map(owner -> areFriendly(target, owner)).orElse(false);
+        if (causing != null && areFriendly(target, causing)) {
+            return true;
+        }
+        if (direct != null && direct != causing && areFriendly(target, direct)) {
+            return true;
+        }
+        // direct 与 causing 是同一实体时仍要查它的主人：已注册的友方规则只按实体对判定，不沿主人链展开
+        return resolveResponsibleEntity(direct)
+                .filter(owner -> owner != causing)
+                .map(owner -> areFriendly(target, owner))
+                .orElse(false);
     }
 
     /**
@@ -263,27 +304,31 @@ public final class MaidSpellAllyResolver {
 
     public static Set<UUID> collectAffinityIds(@Nullable Entity entity) {
         Set<UUID> ids = new HashSet<>();
-        collectAffinityIds(entity, ids, new HashSet<>(), 0);
+        collectAffinityIds(entity, null, ids, new HashSet<>(), 0);
         return ids;
     }
 
-    private static void collectAffinityIds(@Nullable Entity entity, Set<UUID> ids, Set<UUID> visited, int depth) {
+    /** {@code precomputedDirect} 是调用方已经算好的 {@code entity} 首跳主人，为空时现算 */
+    private static void collectAffinityIds(@Nullable Entity entity, @Nullable DirectOwner precomputedDirect,
+                                           Set<UUID> ids, Set<UUID> visited, int depth) {
         if (entity == null || depth > OWNER_TRACE_LIMIT || !visited.add(entity.getUUID())) {
             return;
         }
         ids.add(entity.getUUID());
 
-        Entity owner = getDirectOwner(entity);
-        if (owner != null) {
-            collectAffinityIds(owner, ids, visited, depth + 1);
+        DirectOwner direct = precomputedDirect != null ? precomputedDirect : resolveDirectOwner(entity);
+        if (direct.owner() != null) {
+            collectAffinityIds(direct.owner(), null, ids, visited, depth + 1);
         }
 
-        UUID ownerId = getDirectOwnerId(entity);
-        if (ownerId != null) {
-            ids.add(ownerId);
-            Entity resolved = findEntity(entity, ownerId);
-            if (resolved != null) {
-                collectAffinityIds(resolved, ids, visited, depth + 1);
+        if (direct.ownerId() != null) {
+            ids.add(direct.ownerId());
+            // 主人 UUID 指向已展开的直接主人时不再按 UUID 查一遍
+            if (direct.owner() == null || !direct.ownerId().equals(direct.owner().getUUID())) {
+                Entity resolved = findEntity(entity, direct.ownerId());
+                if (resolved != null) {
+                    collectAffinityIds(resolved, null, ids, visited, depth + 1);
+                }
             }
         }
 
@@ -291,8 +336,26 @@ public final class MaidSpellAllyResolver {
             UUID maidOwnerId = maid.getOwnerUUID();
             if (maidOwnerId != null) {
                 ids.add(maidOwnerId);
-                collectAffinityIds(maid.getOwner(), ids, visited, depth + 1);
+                collectAffinityIds(maid.getOwner(), null, ids, visited, depth + 1);
             }
+        }
+    }
+
+    /** 首跳主人实体与主人 UUID 一次取齐；两者都没有时返回共享的 {@link DirectOwner#EMPTY}，不分配对象 */
+    private static DirectOwner resolveDirectOwner(Entity entity) {
+        if (!couldHaveOwner(entity)) {
+            return DirectOwner.EMPTY;
+        }
+        Entity owner = getDirectOwner(entity);
+        UUID ownerId = getDirectOwnerId(entity);
+        return owner == null && ownerId == null ? DirectOwner.EMPTY : new DirectOwner(owner, ownerId);
+    }
+
+    private record DirectOwner(@Nullable Entity owner, @Nullable UUID ownerId) {
+        private static final DirectOwner EMPTY = new DirectOwner(null, null);
+
+        private boolean isEmpty() {
+            return owner == null && ownerId == null;
         }
     }
 
