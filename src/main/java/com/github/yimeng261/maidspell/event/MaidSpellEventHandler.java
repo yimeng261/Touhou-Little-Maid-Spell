@@ -485,11 +485,10 @@ public class MaidSpellEventHandler {
         if (isMaidPsiFakeCaster(causing) || isMaidPsiFakeCaster(direct)) {
             return true;
         }
-        if (direct != null && isPsiSpellEntity(direct)) {
+        if (isMaidPsiSpellEntity(causing) || isMaidPsiSpellEntity(direct)) {
             return true;
         }
-        Vec3 sourcePos = source.getSourcePosition();
-        return sourcePos != null && isNearActiveMaidPsiSpell(target.level(), sourcePos);
+        return PsiProvider.isCastingMaidPsiSpell();
     }
 
     private static boolean isMaidPsiFakeCaster(Entity entity) {
@@ -500,17 +499,11 @@ public class MaidSpellEventHandler {
         return PsiProvider.getMaidUuidFromCaster(fakePlayer) != null;
     }
 
-    private static boolean isPsiSpellEntity(Entity entity) {
-        if (entity == null) {
+    private static boolean isMaidPsiSpellEntity(Entity entity) {
+        if (!PSI_LOADED || entity == null) {
             return false;
         }
-        String type = entity.getType().builtInRegistryHolder().key().location().toString();
-        return type.startsWith("psi:") && type.contains("spell");
-    }
-
-    private static boolean isNearActiveMaidPsiSpell(Level level, Vec3 pos) {
-        return !level.getEntities((Entity) null, new net.minecraft.world.phys.AABB(pos, pos).inflate(3.0D),
-                entity -> isMaidPsiFakeCaster(entity) || isPsiSpellEntity(entity)).isEmpty();
+        return PsiProvider.isMaidPsiSpellEntity(entity);
     }
 
     private static String describeDamageEntity(Entity entity) {
@@ -523,10 +516,16 @@ public class MaidSpellEventHandler {
 
     @SubscribeEvent
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (!PSI_LOADED) {
+            return;
+        }
         Entity exploder = event.getExplosion().getExploder();
+        Entity indirect = event.getExplosion().getIndirectSourceEntity();
         boolean maidPsiExplosion = isMaidPsiFakeCaster(exploder)
-                || isPsiSpellEntity(exploder)
-                || isMaidPsiFakeCaster(event.getExplosion().getIndirectSourceEntity());
+                || isMaidPsiSpellEntity(exploder)
+                || isMaidPsiFakeCaster(indirect)
+                || isMaidPsiSpellEntity(indirect)
+                || PsiProvider.isCastingMaidPsiSpell();
         if (!maidPsiExplosion) {
             return;
         }

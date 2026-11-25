@@ -23,6 +23,8 @@ import vazkii.psi.api.spell.ISpellAcceptor;
 import vazkii.psi.api.spell.Spell;
 import vazkii.psi.api.spell.SpellContext;
 import vazkii.psi.common.core.handler.PlayerDataHandler;
+import vazkii.psi.common.entity.EntitySpellCircle;
+import vazkii.psi.common.entity.EntitySpellProjectile;
 import vazkii.psi.common.item.ItemCAD;
 
 import java.nio.charset.StandardCharsets;
@@ -41,7 +43,37 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
     public static final String FAKE_PLAYER_UUID_NAMESPACE = "touhou_little_maid_spell:psi_caster:";
     private static final int FAKE_PLAYER_CAD_SLOT = 0;
     private static final int LOOPCAST_TICKS = 60;
+    private static final String MAID_PSI_ENTITY_TAG = "MaidSpellPsiEntity";
     private static final Map<UUID, CopiedCadContext> ACTIVE_LOOPCAST_CONTEXTS = new ConcurrentHashMap<>();
+    private static final ThreadLocal<Integer> CASTING_DEPTH = new ThreadLocal<>();
+
+    public static boolean isCastingMaidPsiSpell() {
+        Integer depth = CASTING_DEPTH.get();
+        return depth != null && depth > 0;
+    }
+
+    public static boolean isMaidPsiSpellEntity(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        if (entity.getPersistentData().getBoolean(MAID_PSI_ENTITY_TAG)) {
+            return true;
+        }
+        if (entity instanceof EntitySpellProjectile projectile) {
+            if (projectile.getOwner() instanceof Player owner && getMaidUuidFromCaster(owner) != null) {
+                return true;
+            }
+            if (projectile.context != null && projectile.context.caster != null
+                    && getMaidUuidFromCaster(projectile.context.caster) != null) {
+                return true;
+            }
+        } else if (entity instanceof EntitySpellCircle circle) {
+            if (circle.getCaster() instanceof Player owner && getMaidUuidFromCaster(owner) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
 
 
     public static UUID getMaidUuidFromCaster(Player caster) {
@@ -255,7 +287,25 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
             int cooldownTicks = calculateCooldownFromCost(cost);
 
             // Use the bullet acceptor so projectile/circle/mine bullets keep their native Psi behavior.
-            ArrayList<Entity> spellEntities = spellContainer.castSpell(context);
+            ArrayList<Entity> spellEntities;
+            Integer previousDepth = CASTING_DEPTH.get();
+            CASTING_DEPTH.set(previousDepth == null ? 1 : previousDepth + 1);
+            try {
+                spellEntities = spellContainer.castSpell(context);
+            } finally {
+                if (previousDepth == null || previousDepth <= 0) {
+                    CASTING_DEPTH.remove();
+                } else {
+                    CASTING_DEPTH.set(previousDepth);
+                }
+            }
+            if (spellEntities != null) {
+                for (Entity spawned : spellEntities) {
+                    if (spawned != null) {
+                        spawned.getPersistentData().putBoolean(MAID_PSI_ENTITY_TAG, true);
+                    }
+                }
+            }
 
             boolean success = isSpellCastSuccessful(spellContainer, spellEntities, context);
             if (!success) {
