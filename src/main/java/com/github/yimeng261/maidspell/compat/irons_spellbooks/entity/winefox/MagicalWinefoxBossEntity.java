@@ -2138,7 +2138,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      */
     private void adoptChallengeFrom(Player owner) {
         this.challengerId = owner.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(owner);
+        WinefoxChallengeProgress.markChallengeActive(owner, this.getUUID(), this.level().dimension());
         this.hasStartedChallenge = true;
         this.resetBattleTally();
         this.entityData.set(RESTRICTED, false);
@@ -2901,7 +2901,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         // 同 adoptChallengeFrom：置空会连当天限购次数一起抹掉，而报价集合并没有变。
         this.setTradingPlayer(null);
         this.challengerId = challenger.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(challenger);
+        WinefoxChallengeProgress.markChallengeActive(challenger, this.getUUID(), this.level().dimension());
         this.challengeStartTicks = WinefoxAction.CURTSY_COMBAT.durationTicks();
         this.beginAction(WinefoxAction.CURTSY_COMBAT);
         this.level().playSound(null, this.blockPosition(),
@@ -2926,7 +2926,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (challenger == null || !challenger.isAlive() || challenger.isSpectator()
             || this.distanceToSqr(challenger) > CHALLENGER_MAX_DISTANCE * CHALLENGER_MAX_DISTANCE
             || challenger.getHealth() <= duelSurvivalFloor()) {
-            WinefoxChallengeProgress.clearChallengeActive(challenger);
+            this.clearActiveChallengeForChallenger();
             this.challengerId = null;
             // 表演中途作废也要把动作收掉：动作是同步值，挂着不放，magic_casting 通道就会继续拿这段行礼
             // 盖住她回坐姿后的 sit，玩家看到的是一边坐着一边鞠躬。
@@ -3888,7 +3888,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.maidspell$setEncounterState(WinefoxEncounterState.SEATED);
         this.entityData.set(CURTSYING, false);
         this.entityData.set(BATTLE_MUSIC, false);
-        WinefoxChallengeProgress.clearChallengeActive(this.maidspell$challenger());
+        this.clearActiveChallengeForChallenger();
         this.challengerId = null;
         this.challengeStartTicks = 0;
         this.clearAction();
@@ -4828,11 +4828,27 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         BossLifecycleAccess.withAuthorizedTeardown(this, RemovalReason.DISCARDED, () -> {
+            this.clearActiveChallengeForChallenger();
+            this.challengerId = null;
             this.recallSummons();
             this.releaseRetiredMaids();
             this.bossEvent.removeAllPlayers();
             this.remove(RemovalReason.DISCARDED);
         });
+    }
+
+    private void clearActiveChallengeForChallenger() {
+        UUID playerId = this.challengerId;
+        if (playerId == null) {
+            return;
+        }
+        WinefoxChallengeProgress.clearChallengeActive(playerId, this.getUUID());
+        if (this.level() instanceof ServerLevel serverLevel) {
+            ServerPlayer online = serverLevel.getServer().getPlayerList().getPlayer(playerId);
+            if (online != null) {
+                WinefoxChallengeProgress.clearLegacyPersistedActiveTag(online);
+            }
+        }
     }
 
     /** 管理员：把她拉回秋千，不发奖励、不重置交易。可从任意状态调用，重复调用安全。 */

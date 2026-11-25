@@ -6,6 +6,8 @@ import com.github.yimeng261.maidspell.network.message.WinefoxProgressMessage;
 import com.github.yimeng261.maidspell.winefox.WinefoxChallengeProgress;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
@@ -18,7 +20,22 @@ public final class WinefoxProgressSyncEvents {
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            WinefoxChallengeProgress.clearLegacyPersistedActiveTag(player);
             sync(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            WinefoxChallengeProgress.clearChallengeActive(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            WinefoxChallengeProgress.clearChallengeActive(player);
         }
     }
 
@@ -26,6 +43,7 @@ public final class WinefoxProgressSyncEvents {
     public static void onPlayerClone(PlayerEvent.Clone event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             WinefoxChallengeProgress.copy(event.getOriginal(), player);
+            WinefoxChallengeProgress.clearChallengeActive(player);
         }
     }
 
@@ -34,6 +52,16 @@ public final class WinefoxProgressSyncEvents {
         if (event.getEntity() instanceof ServerPlayer player) {
             sync(player);
         }
+    }
+
+    @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        WinefoxChallengeProgress.clearAllActiveChallenges();
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        WinefoxChallengeProgress.clearAllActiveChallenges();
     }
 
     public static void sync(ServerPlayer player) {
