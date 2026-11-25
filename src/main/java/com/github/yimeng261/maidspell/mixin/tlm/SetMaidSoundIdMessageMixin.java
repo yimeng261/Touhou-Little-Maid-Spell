@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = SetMaidSoundIdMessage.class, remap = false)
 public class SetMaidSoundIdMessageMixin {
-    @Redirect(method = "lambda$handle$0(Lnet/minecraftforge/network/NetworkEvent$Context;Lcom/github/tartaricacid/touhoulittlemaid/network/message/SetMaidSoundIdMessage;)V", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;getEntity(I)Lnet/minecraft/world/entity/Entity;", remap = true), remap = true)
+    @Redirect(method = "lambda$handle$0", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/Level;getEntity(I)Lnet/minecraft/world/entity/Entity;", remap = true), remap = false)
     private static Entity maidspell$resolveRemoteMaid(Level level, int entityId, NetworkEvent.Context context, SetMaidSoundIdMessage message) {
         return EnderPocketService.resolvePacketEntity(context, level, entityId);
     }

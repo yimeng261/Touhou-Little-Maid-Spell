@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = SendNameTagMessage.class, remap = false)
 public class SendNameTagMessageMixin {
-    @Redirect(method = "lambda$handle$0(Lnet/minecraftforge/network/NetworkEvent$Context;Lcom/github/tartaricacid/touhoulittlemaid/network/message/SendNameTagMessage;)V", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;getEntity(I)Lnet/minecraft/world/entity/Entity;", remap = true), remap = true)
+    @Redirect(method = "lambda$handle$0", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/Level;getEntity(I)Lnet/minecraft/world/entity/Entity;", remap = true), remap = false)
     private static Entity maidspell$resolveRemoteMaid(Level level, int entityId, NetworkEvent.Context context, SendNameTagMessage message) {
         return EnderPocketService.resolvePacketEntity(context, level, entityId);
     }
