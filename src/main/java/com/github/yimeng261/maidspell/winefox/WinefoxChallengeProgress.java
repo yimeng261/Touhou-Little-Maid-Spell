@@ -160,6 +160,14 @@ public final class WinefoxChallengeProgress extends SavedData {
         return get(player.server).active.contains(player.getUUID());
     }
 
+    public static boolean hasAnyActiveChallenge(MinecraftServer server) {
+        return !get(server).active.isEmpty();
+    }
+
+    public static boolean hasActiveChallenge(MinecraftServer server, @Nullable UUID playerId) {
+        return playerId != null && get(server).active.contains(playerId);
+    }
+
     public static void markChallengeActive(MinecraftServer server, UUID playerId) {
         WinefoxChallengeProgress data = get(server);
         data.update(data.active, playerId, true);

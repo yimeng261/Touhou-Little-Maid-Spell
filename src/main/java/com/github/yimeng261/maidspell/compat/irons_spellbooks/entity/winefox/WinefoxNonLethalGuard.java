@@ -6,6 +6,7 @@ import com.github.tartaricacid.touhoulittlemaid.api.event.InteractMaidEvent;
 import com.github.tartaricacid.touhoulittlemaid.api.event.MaidTickEvent;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.utils.DamageAbsorption;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -17,6 +18,9 @@ import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * 在最终伤害阶段保护正式挑战者的最低生命，并调整酒狐对女仆的伤害。
@@ -176,14 +180,42 @@ public final class WinefoxNonLethalGuard {
 
     /**
      * 优先按伤害来源查酒狐；无归属的虚空伤害不按附近正赛推定，避免拦截 /kill 或掉出世界。
+     * 先用 {@link WinefoxChallengeProgress} 的挑战中标记做 O(1) 短路，没有挑战进行时普通受击不做 128³ AABB 扫描。
      */
     private static MagicalWinefoxBossEntity resolveDuelBoss(LivingEntity victim, DamageSource source) {
         MagicalWinefoxBossEntity boss = findBoss(source);
-        if (boss == null && !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            boss = victim.level().getEntitiesOfClass(MagicalWinefoxBossEntity.class,
-                victim.getBoundingBox().inflate(64.0D), candidate -> candidate.isBattleActive()
-                    && candidate.isChallengeParticipant(victim)).stream().findFirst().orElse(null);
+        if (boss != null) {
+            return boss;
         }
-        return boss;
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)
+            || !(victim.level() instanceof ServerLevel serverLevel)
+            || !WinefoxChallengeProgress.hasAnyActiveChallenge(serverLevel.getServer())) {
+            return null;
+        }
+        UUID challengerId = resolveChallengerPlayerId(victim);
+        if (!WinefoxChallengeProgress.hasActiveChallenge(serverLevel.getServer(), challengerId)) {
+            return null;
+        }
+        return serverLevel.getEntitiesOfClass(MagicalWinefoxBossEntity.class,
+            victim.getBoundingBox().inflate(64.0D), candidate -> candidate.isBattleActive()
+                && candidate.isChallengeParticipant(victim)).stream().findFirst().orElse(null);
+    }
+
+    @Nullable
+    private static UUID resolveChallengerPlayerId(LivingEntity victim) {
+        if (victim instanceof Player player) {
+            return player.getUUID();
+        }
+        if (victim instanceof EntityMaid maid) {
+            return maid.getOwnerUUID();
+        }
+        Entity responsible = MaidSpellAllyResolver.resolveResponsibleEntity(victim).orElse(null);
+        if (responsible instanceof Player player) {
+            return player.getUUID();
+        }
+        if (responsible instanceof EntityMaid maid) {
+            return maid.getOwnerUUID();
+        }
+        return null;
     }
 }
