@@ -38,7 +38,7 @@ public final class WinefoxCastBridge {
     public boolean startSpell(AbstractSpell spell, int spellLevel, @Nullable LivingEntity selected,
                               boolean needsTargetData, boolean copy) {
         MagicData magicData = boss.getMagicData();
-        if (!copy && needsTargetData && selected != null) {
+        if (needsTargetData && selected != null) {
             // 必须在 initiateCastSpell 之前写入，供其内部的 onServerPreCast 读取。
             magicData.setAdditionalCastData(new TargetEntityCastData(selected));
         }

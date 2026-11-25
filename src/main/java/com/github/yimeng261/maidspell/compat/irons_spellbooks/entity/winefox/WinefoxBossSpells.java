@@ -1,9 +1,15 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
+<<<<<<< HEAD
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
+=======
+import com.github.yimeng261.maidspell.Config;
+import com.github.yimeng261.maidspell.MaidSpellMod;
+>>>>>>> f332ffd0 (fix(winefox): harden runtime ByteBuddy agent attach and isolate mimicked spell casts)
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
+import com.github.yimeng261.maidspell.utils.IdMatcher;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
@@ -15,6 +21,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 万法酒狐的铁魔法法术行为。boss 本身只在装了铁魔法时注册，所以这里直接调用铁魔法 API。
@@ -23,6 +30,17 @@ public final class WinefoxBossSpells {
 
     private static final ResourceLocation ARCANE_SHACKLE_ID =
             ResourceLocation.fromNamespaceAndPath("irons_spellbooks", "arcane_shackle");
+    private static final Set<String> MIMIC_UNSAFE_SPELLS = Set.of(
+            "irons_spellbooks:spectral_hammer",
+            "irons_spellbooks:recall",
+            "irons_spellbooks:portal",
+            "irons_spellbooks:pocket_dimension",
+            "irons_spellbooks:angel_wings",
+            "irons_spellbooks:summon_horse"
+    );
+    /** 按配置列表实例缓存，重载配置时列表整个换掉即失效；避免每次过滤都重编正则、重复记无效正则的警告 */
+    private static List<String> cachedBlacklistSource;
+    private static IdMatcher cachedBlacklist = IdMatcher.empty();
 
     private WinefoxBossSpells() {
     }
@@ -71,19 +89,48 @@ public final class WinefoxBossSpells {
         return boss.startSpell(spell, clampedLevel, target, needsTargetData(action), false);
     }
 
-    /** 立即施放从玩家或女仆复制来的法术，跳过常规吟唱时间。 */
-    public static boolean castInstant(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
-                                      AbstractSpell spell, int spellLevel) {
-        if (boss.level().isClientSide || !IronsPlatform.isValidSpell(spell)
-                || boss.isCasting()) {
+    public static boolean canMimicSpell(@Nullable AbstractSpell spell) {
+        if (!IronsPlatform.isValidSpell(spell)) {
             return false;
         }
-        if (IAuthoritativeHealth.combatAlive(target)) {
-            boss.setTarget(target);
-            faceTarget(boss, target);
+        String spellId = IronsPlatform.spellId(spell).toString();
+        if (spellId.isEmpty() || MIMIC_UNSAFE_SPELLS.contains(spellId)) {
+            return false;
         }
-        int level = Mth.clamp(spellLevel, 1, 10);
-        return boss.startSpell(spell, level, target, false, true);
+        return !spellBlacklist().matches(spellId);
+    }
+
+    private static synchronized IdMatcher spellBlacklist() {
+        List<String> source = Config.ironsSpellBlacklist;
+        if (source != cachedBlacklistSource) {
+            cachedBlacklist = IdMatcher.from(source);
+            cachedBlacklistSource = source;
+        }
+        return cachedBlacklist;
+    }
+
+    /**
+     * 跳过正常吟唱，立即施放从玩家或女仆身上复制来的法术。仍走生物的常规施法入口，
+     * 使目标数据和施法前钩子与铁魔法保持兼容。
+     */
+    public static boolean castInstant(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
+                                      AbstractSpell spell, int spellLevel) {
+        if (boss.level().isClientSide || !canMimicSpell(spell) || boss.isCasting()) {
+            return false;
+        }
+        int level = Mth.clamp(spellLevel, 1, Math.max(1, spell.getMaxLevel()));
+        try {
+            boolean hasTarget = IAuthoritativeHealth.combatAlive(target);
+            if (hasTarget) {
+                boss.setTarget(target);
+                faceTarget(boss, target);
+            }
+            return boss.startSpell(spell, level, target, hasTarget, true);
+        } catch (RuntimeException | LinkageError exception) {
+            boss.cancelCast();
+            MaidSpellMod.LOGGER.warn("Stellar Witch failed to mimic spell {}", IronsPlatform.spellId(spell), exception);
+            return false;
+        }
     }
 
     public static boolean castCustom(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
