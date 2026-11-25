@@ -146,7 +146,7 @@ public class RelicSanctumStructure extends Structure {
         int hi = maxY;
 
         while (hi - lo > 2) {
-            int mid = (lo + hi) >>> 1;
+            int mid = lo + ((hi - lo) >> 1);
             double depth = depthFn.compute(new DensityFunction.SinglePointContext(x, mid, z));
             if (depth > 0) {
                 lo = mid;

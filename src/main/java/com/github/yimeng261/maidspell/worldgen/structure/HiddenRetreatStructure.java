@@ -442,7 +442,7 @@ public class HiddenRetreatStructure extends Structure {
         int hi = maxY;
 
         while (hi - lo > 2) {
-            int mid = (lo + hi) >>> 1;
+            int mid = lo + ((hi - lo) >> 1);
             double depthAtMid = depthFn.compute(new DensityFunction.SinglePointContext(x, mid, z));
             if (depthAtMid > 0) {
                 // 还在地下，向上搜索
