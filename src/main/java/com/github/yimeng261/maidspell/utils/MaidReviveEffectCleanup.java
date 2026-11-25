@@ -28,17 +28,50 @@ public final class MaidReviveEffectCleanup {
     private MaidReviveEffectCleanup() {
     }
 
-    public static Map<MobEffect, MobEffectInstance> rememberEffectsBeforeBaubleRevive(EntityMaid maid) {
-        Map<MobEffect, MobEffectInstance> effects = new HashMap<>();
+    /**
+     * 复活前状态快照。原版 {@code LivingEntity#addEffect} 对已有同类效果会原地修改旧
+     * {@code MobEffectInstance} 而不替换对象引用，因此不能仅凭引用相等判断是否由复活饰品新增/刷新。
+     */
+    public record EffectSnapshot(
+        MobEffectInstance instance,
+        int duration,
+        int amplifier,
+        boolean ambient,
+        boolean visible,
+        boolean showIcon
+    ) {
+        static EffectSnapshot capture(MobEffectInstance effect) {
+            return new EffectSnapshot(
+                effect,
+                effect.getDuration(),
+                effect.getAmplifier(),
+                effect.isAmbient(),
+                effect.isVisible(),
+                effect.showIcon()
+            );
+        }
+
+        boolean isUnchanged(MobEffectInstance current) {
+            return current == instance
+                && current.getDuration() == duration
+                && current.getAmplifier() == amplifier
+                && current.isAmbient() == ambient
+                && current.isVisible() == visible
+                && current.showIcon() == showIcon;
+        }
+    }
+
+    public static Map<MobEffect, EffectSnapshot> rememberEffectsBeforeBaubleRevive(EntityMaid maid) {
+        Map<MobEffect, EffectSnapshot> effects = new HashMap<>();
         for (MobEffectInstance effect : maid.getActiveEffects()) {
-            effects.put(effect.getEffect(), effect);
+            effects.put(effect.getEffect(), EffectSnapshot.capture(effect));
         }
         return effects;
     }
 
     public static void cleanupAfterBaubleRevive(
         EntityMaid maid,
-        Map<MobEffect, MobEffectInstance> effectsBeforeRevive
+        Map<MobEffect, EffectSnapshot> effectsBeforeRevive
     ) {
         if (maid.level().isClientSide()) {
             return;
@@ -48,7 +81,7 @@ public final class MaidReviveEffectCleanup {
         maid.setTicksFrozen(0);
         maid.setSharedFlagOnFire(false);
 
-        // Keep the bauble's effects; clear effects retained from before death.
+        // Keep the bauble's newly added or in-place refreshed effects; clear unchanged pre-death effects.
         removeEffectsPresentBeforeRevive(maid, effectsBeforeRevive);
         cleanupResidualMovementState(maid);
     }
@@ -95,11 +128,12 @@ public final class MaidReviveEffectCleanup {
 
     private static void removeEffectsPresentBeforeRevive(
         EntityMaid maid,
-        Map<MobEffect, MobEffectInstance> effectsBeforeRevive
+        Map<MobEffect, EffectSnapshot> effectsBeforeRevive
     ) {
-        for (Map.Entry<MobEffect, MobEffectInstance> entry : effectsBeforeRevive.entrySet()) {
+        for (Map.Entry<MobEffect, EffectSnapshot> entry : effectsBeforeRevive.entrySet()) {
             MobEffect effect = entry.getKey();
-            if (maid.getEffect(effect) == entry.getValue()) {
+            MobEffectInstance current = maid.getEffect(effect);
+            if (current != null && entry.getValue().isUnchanged(current)) {
                 maid.removeEffect(effect);
             }
         }
