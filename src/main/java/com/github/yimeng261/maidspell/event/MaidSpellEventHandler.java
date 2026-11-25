@@ -185,6 +185,7 @@ public class MaidSpellEventHandler {
     public static void onPlayerLoggedOut(PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             EnderPocketService.clearRemoteSession(player);
+            RetreatManager.cancelPlayerSearches(player.getUUID());
             MinecraftServer server = player.getServer();
             if (server == null) {
                 return;

@@ -575,6 +575,28 @@ public class RetreatManager {
     }
 
     /**
+     * 取消并移除指定玩家发起的全部进行中结构搜索（例如玩家断线时调用，防止幽灵任务阻塞共享搜索队列）。
+     */
+    public static void cancelPlayerSearches(UUID playerUUID) {
+        if (playerUUID == null || ongoingSearches.isEmpty()) {
+            return;
+        }
+        int cancelled = 0;
+        for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
+            StructureSearchWorker worker = entry.getValue();
+            if (worker != null && playerUUID.equals(worker.getPlayerUUID())) {
+                if (ongoingSearches.remove(entry.getKey(), worker)) {
+                    worker.cancel();
+                    cancelled++;
+                }
+            }
+        }
+        if (cancelled > 0) {
+            MaidSpellMod.LOGGER.info("已取消断线玩家 {} 的 {} 个隐世之境结构搜索任务", playerUUID, cancelled);
+        }
+    }
+
+    /**
      * 构造搜索 key（私人模式用维度 key，共享模式用 "dimKey:playerUUID"）
      */
     private static String makeSearchKey(ServerLevel level, UUID playerUUID) {

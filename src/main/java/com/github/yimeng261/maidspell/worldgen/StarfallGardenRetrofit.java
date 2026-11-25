@@ -19,6 +19,7 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureCheckResult;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
@@ -116,8 +117,9 @@ public final class StarfallGardenRetrofit {
             try {
                 runRetrofit(server);
             } catch (RuntimeException e) {
-                // 补生成只是尽力而为，绝不能因为它把服务器任务队列搞成崩溃报告。
+                // 补生成只是尽力而为，绝不能因为它把服务器任务队列搞成崩溃报告，也不可把闸门永久锁死。
                 StarfallGardenData.relockAfterRetrofit();
+                StarfallGardenData.reopenAfterRetrofit();
                 MaidSpellMod.LOGGER.error("星落之庭旧存档补生成失败", e);
             }
         });
@@ -188,7 +190,17 @@ public final class StarfallGardenRetrofit {
             }
             tried++;
             try {
-                ChunkAccess chunk = overworld.getChunk(candidate.x, candidate.z, ChunkStatus.STRUCTURE_STARTS, true);
+                StructureCheckResult check = overworld.structureManager()
+                        .checkStructurePresence(candidate, garden, false);
+                if (check == StructureCheckResult.START_NOT_PRESENT) {
+                    continue;
+                }
+                // 仅当磁盘 NBT 已确认存在结构时按需读回，或仅检查已在内存中的区块，绝不同步生成未探索区块。
+                boolean loadIfPresent = check == StructureCheckResult.START_PRESENT;
+                ChunkAccess chunk = overworld.getChunk(candidate.x, candidate.z, ChunkStatus.STRUCTURE_STARTS, loadIfPresent);
+                if (chunk == null) {
+                    continue;
+                }
                 StructureStart existing = overworld.structureManager()
                         .getStartForStructure(SectionPos.bottomOf(chunk), garden, chunk);
                 if (existing != null && existing.isValid()) {
@@ -283,7 +295,7 @@ public final class StarfallGardenRetrofit {
 
             List<ChunkPos> placementChunks = ChunkPos.rangeClosed(min, max).toList();
             pendingPlacement = new PlacementTask(overworld, garden, start, candidate,
-                    placementChunks, 0);
+                    placementChunks, 0, false);
             return;
         }
 
@@ -295,69 +307,64 @@ public final class StarfallGardenRetrofit {
     private static void continuePlacement(MinecraftServer server, PlacementTask task) {
         if (!server.isRunning()) {
             StarfallGardenData.relockAfterRetrofit();
+            StarfallGardenData.reopenAfterRetrofit();
             return;
         }
 
         ServerLevel overworld = task.overworld();
         ChunkGenerator chunkGenerator = overworld.getChunkSource().getGenerator();
         List<ChunkPos> chunks = task.chunks();
+        long anchorLong = task.start().getChunkPos().toLong();
+        boolean anchorWritten = task.anchorWritten();
         int end = Math.min(task.nextIndex() + CHUNKS_PER_PLACEMENT_TICK, chunks.size());
         try {
+            if (!anchorWritten) {
+                // 主动放置不会经过 ChunkGenerator.tryGenerateStructure，先写入起点并在下方随分帧写入各区块引用，
+                // 避免末帧一次性同步重加载全部区块导致主线程卡顿。
+                ChunkAccess anchor = overworld.getChunk(task.start().getChunkPos().x, task.start().getChunkPos().z,
+                        ChunkStatus.STRUCTURE_STARTS, true);
+                overworld.structureManager().setStartForStructure(
+                        SectionPos.bottomOf(anchor), task.garden(), task.start(), anchor);
+                overworld.onStructureStartsAvailable(anchor);
+                anchorWritten = true;
+            }
             for (int i = task.nextIndex(); i < end; i++) {
                 ChunkPos pos = chunks.get(i);
-                // 已存在的区块从盘读取，未生成的区块才会继续生成；每 tick 只处理有限数量。
-                overworld.getChunk(pos.x, pos.z);
+                // 已存在的区块从盘读取，未生成的区块才会继续生成；每 tick 只处理有限数量，并顺手写入结构引用。
+                ChunkAccess chunk = overworld.getChunk(pos.x, pos.z);
                 task.start().placeInChunk(overworld, overworld.structureManager(), chunkGenerator,
                         overworld.getRandom(),
                         new BoundingBox(pos.getMinBlockX(), overworld.getMinBuildHeight(), pos.getMinBlockZ(),
                                 pos.getMaxBlockX(), overworld.getMaxBuildHeight(), pos.getMaxBlockZ()),
                         pos);
+                overworld.structureManager().addReferenceForStructure(
+                        SectionPos.bottomOf(chunk), task.garden(), anchorLong, chunk);
             }
         } catch (RuntimeException e) {
             StarfallGardenData.relockAfterRetrofit();
-            MaidSpellMod.LOGGER.error("星落之庭补生成：写入候选 {} 时失败，留待下次开服重试",
+            StarfallGardenData.reopenAfterRetrofit();
+            MaidSpellMod.LOGGER.error("星落之庭补生成：写入候选 {} 时失败，已重开闸门留待下次开服重试",
                     task.candidate(), e);
             return;
         }
 
         if (end < chunks.size()) {
             pendingPlacement = new PlacementTask(overworld, task.garden(), task.start(),
-                    task.candidate(), chunks, end);
+                    task.candidate(), chunks, end, anchorWritten);
             return;
         }
 
-        try {
-            // 主动放置不会经过 ChunkGenerator.tryGenerateStructure，必须手动写入起点和引用，
-            // 否则方块虽然存在，但 /locate、结构进度和 Traveler's Titles 都无法识别。
-            ChunkAccess anchor = overworld.getChunk(task.start().getChunkPos().x, task.start().getChunkPos().z,
-                    ChunkStatus.STRUCTURE_STARTS, true);
-            overworld.structureManager().setStartForStructure(
-                    SectionPos.bottomOf(anchor), task.garden(), task.start(), anchor);
-            // 区块加载时 StructureCheck 已缓存旧的起点列表；补写索引不会自动更新 /locate 的缓存。
-            overworld.onStructureStartsAvailable(anchor);
-            for (ChunkPos pos : chunks) {
-                ChunkAccess chunk = overworld.getChunk(pos.x, pos.z);
-                overworld.structureManager().addReferenceForStructure(
-                        SectionPos.bottomOf(chunk), task.garden(), task.start().getChunkPos().toLong(), chunk);
-            }
-
-            BoundingBox box = task.start().getBoundingBox();
-            StarfallGardenData.markPlaced(box.getCenter());
-            StarfallGardenData.markRetrofitAttempted(server);
-            MaidSpellMod.LOGGER.info(
-                    "星落之庭补生成：已在旧存档落下一座（锚点区块 {}，覆盖 {} 个区块，高度 {}~{}）",
-                    task.candidate(), chunks.size(), box.minY(), box.maxY());
-        } catch (RuntimeException e) {
-            MaidSpellMod.LOGGER.error("星落之庭补生成：写入候选 {} 的结构索引失败，留待下次开服重试",
-                    task.candidate(), e);
-        } finally {
-            StarfallGardenData.relockAfterRetrofit();
-        }
+        BoundingBox box = task.start().getBoundingBox();
+        StarfallGardenData.markPlaced(box.getCenter());
+        StarfallGardenData.markRetrofitAttempted(server);
+        MaidSpellMod.LOGGER.info(
+                "星落之庭补生成：已在旧存档落下一座（锚点区块 {}，覆盖 {} 个区块，高度 {}~{}）",
+                task.candidate(), chunks.size(), box.minY(), box.maxY());
     }
 
     private record PlacementTask(ServerLevel overworld, StarfallGardenStructure garden,
                                  StructureStart start, ChunkPos candidate, List<ChunkPos> chunks,
-                                 int nextIndex) {
+                                 int nextIndex, boolean anchorWritten) {
     }
 
     /**

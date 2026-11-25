@@ -141,9 +141,10 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
         BlockPos generatedPos = RetreatManager.pollGeneratedStructurePos(level.dimension());
         if (generatedPos != null) {
             // 验证该位置确实有有效的 StructureStart（防止竞态导致的无效位置）
-            if (validateStructureAt(generatedPos)) {
+            StructureStart validatedStart = findValidStructureAt(generatedPos);
+            if (validatedStart != null) {
                 counterDeducted.set(true); // generate() 已经扣减了信号量
-                completeSearch(generatedPos);
+                completeSearch(generatedPos, validatedStart);
                 return false;
             }
             MaidSpellMod.LOGGER.warn("generatedStructurePositions 返回的位置无有效结构，忽略: {}", generatedPos);
@@ -173,7 +174,7 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
             // 当前环遍历完毕
             if (bestResult != null) {
                 // 原版逻辑：在当前环找到结果就立即返回
-                completeSearch(bestResult.getFirst());
+                completeSearch(bestResult.getFirst(), bestStart);
                 return false;
             }
 
@@ -252,6 +253,13 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
         EXPENSIVE
     }
 
+    @Nullable
+    private StructureStart bestStart = null;
+
+    public UUID getPlayerUUID() {
+        return playerUUID;
+    }
+
     /**
      * 检查指定偏移处的候选区块，返回操作成本。
      */
@@ -269,24 +277,29 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
             if (distSq < bestDistanceSq) {
                 bestDistanceSq = distSq;
                 bestResult = result.found;
+                bestStart = result.start;
             }
         }
         return result.cost;
     }
 
-    private record CandidateResult(@Nullable Pair<BlockPos, Holder<Structure>> found, CheckCost cost) {
-        static CandidateResult cheap(@Nullable Pair<BlockPos, Holder<Structure>> found) {
-            return new CandidateResult(found, CheckCost.CHEAP);
+    private record CandidateResult(@Nullable Pair<BlockPos, Holder<Structure>> found,
+                                   @Nullable StructureStart start,
+                                   CheckCost cost) {
+        static CandidateResult cheap(@Nullable Pair<BlockPos, Holder<Structure>> found,
+                                     @Nullable StructureStart start) {
+            return new CandidateResult(found, start, CheckCost.CHEAP);
         }
 
-        static CandidateResult expensive(@Nullable Pair<BlockPos, Holder<Structure>> found) {
-            return new CandidateResult(found, CheckCost.EXPENSIVE);
+        static CandidateResult expensive(@Nullable Pair<BlockPos, Holder<Structure>> found,
+                                         @Nullable StructureStart start) {
+            return new CandidateResult(found, start, CheckCost.EXPENSIVE);
         }
     }
 
     /**
      * 检查候选区块是否包含目标结构（复现 ChunkGenerator.getStructureGeneratingAt 逻辑）。
-     * 同时返回操作成本，用于决定是否让出控制权。
+     * 注意：不在此处调用 addReference，避免同一环中未被最终选中的候选被提前消耗。
      */
     private CandidateResult checkCandidate(ChunkPos chunkPos) {
         var structureManager = level.structureManager();
@@ -300,7 +313,7 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
             }
 
             if (!skipKnownStructures && checkResult == StructureCheckResult.START_PRESENT) {
-                return CandidateResult.cheap(Pair.of(placement.getLocatePos(chunkPos), holder));
+                return CandidateResult.cheap(Pair.of(placement.getLocatePos(chunkPos), holder), null);
             }
 
             // CHUNK_LOAD_NEEDED — 先尝试非生成式访问，跳过已探索但无结构的区块
@@ -315,15 +328,14 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
                             : placement.getLocatePos(chunkPos);
                     if (skipKnownStructures) {
                         if (start.canBeReferenced()) {
-                            structureManager.addReference(start);
-                            return CandidateResult.cheap(Pair.of(locatePos, holder));
+                            return CandidateResult.cheap(Pair.of(locatePos, holder), start);
                         }
                     } else {
-                        return CandidateResult.cheap(Pair.of(locatePos, holder));
+                        return CandidateResult.cheap(Pair.of(locatePos, holder), start);
                     }
                 }
                 // 已生成但无结构 → 廉价跳过
-                return CandidateResult.cheap(null);
+                return CandidateResult.cheap(null, null);
             }
 
             // 区块未生成 — getChunk 触发生成（昂贵）
@@ -345,39 +357,39 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
 
                 if (skipKnownStructures) {
                     if (start.canBeReferenced()) {
-                        structureManager.addReference(start);
-                        return CandidateResult.expensive(Pair.of(locatePos, holder));
+                        return CandidateResult.expensive(Pair.of(locatePos, holder), start);
                     }
                 } else {
-                    return CandidateResult.expensive(Pair.of(locatePos, holder));
+                    return CandidateResult.expensive(Pair.of(locatePos, holder), start);
                 }
             }
 
             // getChunk 已执行，即使未找到结构也标记为昂贵
-            return CandidateResult.expensive(null);
+            return CandidateResult.expensive(null, null);
         }
 
-        return CandidateResult.cheap(null);
+        return CandidateResult.cheap(null, null);
     }
 
     /**
      * 验证指定位置的区块是否包含目标结构的有效 StructureStart。
      */
-    private boolean validateStructureAt(BlockPos pos) {
+    @Nullable
+    private StructureStart findValidStructureAt(BlockPos pos) {
         ChunkPos chunkPos = new ChunkPos(pos);
         ChunkAccess chunk = level.getChunk(chunkPos.x, chunkPos.z, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS, false);
         if (chunk == null) {
-            return false;
+            return null;
         }
         var structureManager = level.structureManager();
         for (Holder<Structure> holder : structureHolders) {
             StructureStart start = structureManager.getStartForStructure(
                     SectionPos.bottomOf(chunk), holder.value(), chunk);
             if (start != null && start.isValid()) {
-                return true;
+                return start;
             }
         }
-        return false;
+        return null;
     }
 
     /**
@@ -399,16 +411,19 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
     }
 
     /**
-     * 搜索完成（找到结构），强制加载区块并返回结果
+     * 搜索完成（找到结构），仅对最终中选结构写入引用、添加临时加载票据并返回结果
      */
-    private void completeSearch(BlockPos structurePos) {
+    private void completeSearch(BlockPos structurePos, @Nullable StructureStart selectedStart) {
         finished = true;
         reclaimPermitOnce();
+        if (skipKnownStructures && selectedStart != null && selectedStart.isValid() && selectedStart.canBeReferenced()) {
+            level.structureManager().addReference(selectedStart);
+        }
         long elapsed = System.currentTimeMillis() - startTimeMs;
         MaidSpellMod.LOGGER.info("分帧搜索完成 - 位置: {}, 搜索了 {} 环, {} 个候选, 耗时 {}ms",
                 structurePos, currentRing, samples, elapsed);
 
-        // 强制加载结构附近区块以触发完整生成（从而触发 afterPlace）
+        // 添加结构附近区块的临时加载票据以触发完整生成（从而触发 afterPlace）
         HiddenRetreatMaidRegistry.bindStructure(level, structurePos, playerUUID);
         RetreatManager.forceLoadStructureChunks(level, structurePos);
 
