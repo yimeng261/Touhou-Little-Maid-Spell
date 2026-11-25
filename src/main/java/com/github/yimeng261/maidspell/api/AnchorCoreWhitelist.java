@@ -10,9 +10,14 @@ import java.util.function.Predicate;
 /**
  * 锚定核心调用者白名单扩展 API。
  *
- * <p>锚定核心在存档/移除/转换/捕捉拦截时会检查调用栈类名；其他模组可在此注册自己的
+ * <p>锚定核心在存档/备份等序列化与非硬移除拦截时会检查调用栈类名；其他模组可在此注册自己的
  * 处理类，避免正常机制被误判。注册为进程级、线程安全、实时生效；请只注册本模组的类，
  * 过宽前缀（如 {@code "com."}）会削弱防护。</p>
+ *
+ * <p>注意：为防止绕过正常死亡流程的非正常死亡或强删，已注册锚定女仆的硬移除
+ * （{@code KILLED}/{@code DISCARDED}）默认拒绝，仅接受显式
+ * {@code MaidHardRemovalProtection.runAuthorizedRemoval} 授权（例如正常 {@code tickDeath}
+ * 完成或经事务校验的魂符/相机收起），不会仅凭本白名单放行硬移除。</p>
  *
  * <pre>{@code
  * AnchorCoreWhitelist.addAllowedClass(MyHandler.class);

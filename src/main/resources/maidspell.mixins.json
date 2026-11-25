@@ -81,6 +81,8 @@
     "tlm.AltarRecipeSerializerMixin",
     "tlm.EntityMaidBaubleReviveCleanupMixin",
     "tlm.EntityMaidAnchorCoreMixin",
+    "tlm.ItemCameraMixin",
+    "tlm.ItemPhotoMixin",
     "tlm.ItemSmartSlabMixin",
     "tlm.SlabClickEventMixin",
     "tlm.EntityMaidFoxLeafMovementMixin",
