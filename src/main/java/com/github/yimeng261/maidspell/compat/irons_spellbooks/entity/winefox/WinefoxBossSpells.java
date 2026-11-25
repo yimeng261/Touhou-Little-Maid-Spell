@@ -151,7 +151,7 @@ public final class WinefoxBossSpells {
             case VOID_PHASE -> 2;
             case ECHOING_STRIKES -> 3;
             case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
-            case BLACK_HOLE, THREE_ENCLOSURES -> 4;
+            case BLACK_HOLE -> 4;
             case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 5;
             default -> 6;
         } : switch (action) {
@@ -160,7 +160,6 @@ public final class WinefoxBossSpells {
             case SUNBEAM -> 3;
             case BLACK_HOLE -> 3;
             case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 4;
-            case THREE_ENCLOSURES -> 3;
             default -> 5;
         };
         return WinefoxSpellChoice.valid(IronsPlatform.spellId(spell).toString(), level);
@@ -241,7 +240,6 @@ public final class WinefoxBossSpells {
             case COMPANION_BLACK_HOLE -> IronsSpellbooksCompatSpells.COMPANION_BLACK_HOLE.get();
             case PALM_BLACK_HOLE -> IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get();
             case SPELLBREAKING_ECHO -> IronsSpellbooksCompatSpells.SPELLBREAKING_ECHO.get();
-            case THREE_ENCLOSURES -> IronsSpellbooksCompatSpells.THREE_ENCLOSURES.get();
             case SEVEN_STAR_GUIDANCE -> IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get();
         };
     }

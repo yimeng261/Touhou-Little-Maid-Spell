@@ -10,7 +10,6 @@ import com.github.yimeng261.maidspell.compat.iss4.spell.SevenStarGuidanceSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SpellbreakingEchoSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.StarShadowStrikeSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SwordPrisonSpell;
-import com.github.yimeng261.maidspell.compat.iss4.spell.ThreeEnclosuresSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.TripleStarArrowSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.VoidPhaseSpell;
 import io.redspace.ironsspellbooks.spells.AbstractSpell;
@@ -49,8 +48,6 @@ public final class IronsSpellbooksCompatSpells {
             SPELLS.register("companion_black_hole", CompanionBlackHoleSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> SPELLBREAKING_ECHO =
             SPELLS.register("spellbreaking_echo", SpellbreakingEchoSpell::new);
-    public static final DeferredHolder<AbstractSkill, AbstractSpell> THREE_ENCLOSURES =
-            SPELLS.register("three_enclosures", ThreeEnclosuresSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> SEVEN_STAR_GUIDANCE =
             SPELLS.register("seven_star_guidance", SevenStarGuidanceSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> PALM_BLACK_HOLE =

@@ -17,7 +17,6 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.Seven
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SpellbreakingEchoEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StarShadowStrikeEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SwordArrayEntity;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ThreeEnclosuresFieldEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.WinefoxSwordProjectileEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -142,17 +141,6 @@ public final class IronsSpellbooksCompatEntities {
                             .clientTrackingRange(64)
                             .updateInterval(1)
                             .build("spellbreaking_echo"));
-
-    public static final DeferredHolder<EntityType<?>, EntityType<ThreeEnclosuresFieldEntity>> THREE_ENCLOSURES =
-            ENTITY_TYPES.register("three_enclosures",
-                    () -> EntityType.Builder.<ThreeEnclosuresFieldEntity>of(
-                                    ThreeEnclosuresFieldEntity::new, MobCategory.MISC)
-                            // 渲染器绘制宽 20 格、高 8 格的棱柱，剔除盒要足够大才能容下整片领域；
-                            // 实体本身无碰撞、不可选中。
-                            .sized(20.0F, 8.0F)
-                            .clientTrackingRange(64)
-                            .updateInterval(1)
-                            .build("three_enclosures"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<SevenStarGuidanceEntity>> SEVEN_STAR_GUIDANCE =
             ENTITY_TYPES.register("seven_star_guidance",

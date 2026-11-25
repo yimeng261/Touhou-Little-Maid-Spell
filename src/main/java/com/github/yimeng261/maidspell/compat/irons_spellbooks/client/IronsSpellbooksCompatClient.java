@@ -14,7 +14,6 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.en
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.StarShadowSpearRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.StarShadowStrikeRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.SwordArrayRenderer;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.ThreeEnclosuresFieldRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.WinefoxSwordProjectileRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatItems;
@@ -89,8 +88,6 @@ public final class IronsSpellbooksCompatClient {
                 CompanionBlackHoleRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.SPELLBREAKING_ECHO.get(),
                 SpellbreakingEchoRenderer::new);
-        event.registerEntityRenderer(IronsSpellbooksCompatEntities.THREE_ENCLOSURES.get(),
-                ThreeEnclosuresFieldRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.SEVEN_STAR_GUIDANCE.get(), SevenStarGuidanceRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.PALM_BLACK_HOLE.get(), PalmBlackHoleRenderer::new);
     }
