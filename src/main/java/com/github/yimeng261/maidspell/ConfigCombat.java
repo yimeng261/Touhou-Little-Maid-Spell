@@ -69,7 +69,7 @@ final class ConfigCombat {
         Config.farRange = FAR_RANGE.get();
         Config.meleeAttackInterval = MELEE_ATTACK_INTERVAL.get();
         Config.farAttackInterval = FAR_ATTACK_INTERVAL.get();
-        Config.ironsSpellBlacklist = new ArrayList<>(IRONS_SPELL_BLACKLIST.get());
+        Config.ironsSpellBlacklist = java.util.List.copyOf(IRONS_SPELL_BLACKLIST.get());
         Config.powerfulFriendlyFireProtection = POWERFUL_FRIENDLY_FIRE_PROTECTION.get();
     }
 }

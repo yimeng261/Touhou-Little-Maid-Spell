@@ -59,13 +59,18 @@ public class WinefoxChallengeConfigMenu extends AbstractContainerMenu {
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 int index = row * 9 + column;
-                slots.set(index, new Slot(inventory, column + row * 9 + 9,
-                        9 + column * 18, inventoryY + row * 18));
+                Slot slot = new Slot(inventory, column + row * 9 + 9,
+                        9 + column * 18, inventoryY + row * 18);
+                slot.index = index;
+                slots.set(index, slot);
             }
         }
         for (int column = 0; column < 9; column++) {
-            slots.set(27 + column, new Slot(inventory, column,
-                    9 + column * 18, inventoryY + 58));
+            int index = 27 + column;
+            Slot slot = new Slot(inventory, column,
+                    9 + column * 18, inventoryY + 58);
+            slot.index = index;
+            slots.set(index, slot);
         }
     }
 

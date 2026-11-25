@@ -189,8 +189,15 @@ public class Global {
         baubleHurtHeadHandlers.add(new BaubleHurtHeadHandler(maid -> BaubleStateManager.hasBauble(maid, item), handler));
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean commonDamageCalcRegistered =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final java.util.concurrent.atomic.AtomicBoolean commonCoolDownCalcRegistered =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public static void resetCommonDamageCalc() {
-        commonHurtHandlers.clear();
+        if (!commonDamageCalcRegistered.compareAndSet(false, true)) {
+            return;
+        }
         commonHurtHandlers.add((event, maid) -> {
             LivingEntity entity = event.getEntity();
             if (entity instanceof EntityMaid) {
@@ -209,7 +216,9 @@ public class Global {
     }
 
     public static void resetCommonCoolDownCalc() {
-        commonCoolDownCalc.clear();
+        if (!commonCoolDownCalcRegistered.compareAndSet(false, true)) {
+            return;
+        }
         commonCoolDownCalc.add((coolDown -> {
             coolDown.cooldownticks = (int) (coolDown.cooldownticks * Config.coolDownMultiplier);
             return null;

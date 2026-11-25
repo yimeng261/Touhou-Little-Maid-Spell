@@ -325,6 +325,9 @@ public class SpellBookManager {
 
     public void initSpellBooks(EntityMaid maid){
         CombinedInvWrapper wrapper = maid.getAvailableInv(true);
+        List<ItemStack> curioStacks = ModList.get().isLoaded("curios")
+                ? CuriosBridge.collectCurioStacks(maid)
+                : Collections.emptyList();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
             try {
                 provider.clearSpellItems(maid);
@@ -332,10 +335,32 @@ public class SpellBookManager {
                     ItemStack itemStack = wrapper.getStackInSlot(slot);
                     provider.handleItemStack(maid, itemStack, true);
                 }
+                for (ItemStack curioStack : curioStacks) {
+                    provider.handleItemStack(maid, curioStack, true);
+                }
             } catch (Exception e) {
                 LOGGER.warn("Failed to rebuild spell books for provider {} and maid {}",
                         provider.getClass().getSimpleName(), maid.getUUID(), e);
             }
+        }
+    }
+
+    private static final class CuriosBridge {
+        private static List<ItemStack> collectCurioStacks(EntityMaid maid) {
+            List<ItemStack> stacks = new ArrayList<>();
+            try {
+                top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(maid).ifPresent(handler ->
+                        handler.findCurios(stack -> !stack.isEmpty())
+                                .forEach(slotResult -> {
+                                    ItemStack stack = slotResult.stack();
+                                    if (!stack.isEmpty()) {
+                                        stacks.add(stack);
+                                    }
+                                }));
+            } catch (Exception e) {
+                LOGGER.warn("Failed to collect Curios items for maid {}", maid.getUUID(), e);
+            }
+            return stacks;
         }
     }
 

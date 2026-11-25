@@ -260,11 +260,17 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean commonCallbacksRegistered =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     /**
-     * 注册到 commonCoolDownCalc（在 Config.onLoad 后调用，防止被 resetCommonCoolDownCalc 清除）
+     * 注册到 commonCoolDownCalc（幂等，仅注册一次，避免配置热重载时重复叠加或并发清空）
      * 为被范围强化的邻近女仆降低法术冷却至 1/3
      */
     public static void registerCommonCallbacks() {
+        if (!commonCallbacksRegistered.compareAndSet(false, true)) {
+            return;
+        }
         Global.commonCoolDownCalc.add(coolDown -> {
             if (coolDown.maid == null) return null;
             if (isMaidBoosted(coolDown.maid)) {

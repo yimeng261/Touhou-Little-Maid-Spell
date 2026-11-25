@@ -154,7 +154,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
     }
 
     /**
-     * 从所有可用的法术书中收集法术（包括背包中的和curios槽位中的）
+     * 从所有可用的法术书中收集法术（背包与 Curios 槽位的法术书均已由 SpellBookManager 统一同步至 data.getSpellBooks()）
      * @param maid 女仆实体
      * @return 收集到的所有法术列表
      */
@@ -162,13 +162,9 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
     protected List<SpellData> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
         List<SpellData> spells = new ArrayList<>();
 
-        // 收集背包中的法术书
-        for(ItemStack spellBook : getData(maid).getSpellBooks()) {
+        for (ItemStack spellBook : getData(maid).getSpellBooks()) {
             spells.addAll(collectSpellFromSingleSpellBook(spellBook, maid));
         }
-
-        // 收集curios槽位中的法术书
-        spells.addAll(collectSpellsFromCuriosSlots(maid));
 
         return spells;
     }

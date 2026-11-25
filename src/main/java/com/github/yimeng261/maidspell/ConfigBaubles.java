@@ -284,7 +284,7 @@ final class ConfigBaubles {
         Config.hairpinMinExtensionTicks = HAIRPIN_MIN_EXTENSION_TICKS.get();
         Config.fragrantIngenuityFavorabilityGain = FRAGRANT_INGENUITY_FAVORABILITY_GAIN.get();
         Config.fragrantIngenuityBuffDuration = FRAGRANT_INGENUITY_BUFF_DURATION.get();
-        Config.fragrantIngenuityEffectBlacklist = new ArrayList<>(FRAGRANT_INGENUITY_EFFECT_BLACKLIST.get());
+        Config.fragrantIngenuityEffectBlacklist = List.copyOf(FRAGRANT_INGENUITY_EFFECT_BLACKLIST.get());
         Config.springBloomReturnMaxStacks = SPRING_BLOOM_RETURN_MAX_STACKS.get();
         Config.springBloomReturnStackDurationTicks = SPRING_BLOOM_RETURN_STACK_DURATION_TICKS.get();
         Config.springBloomReturnGainCooldownTicks = SPRING_BLOOM_RETURN_GAIN_COOLDOWN_TICKS.get();
@@ -302,9 +302,9 @@ final class ConfigBaubles {
         Config.floatingFoxLeafOwnerRange = FLOATING_FOX_LEAF_OWNER_RANGE.get();
         Config.moltenFoxLeafOwnerRange = MOLTEN_FOX_LEAF_OWNER_RANGE.get();
         migrateDreamCrystalEffectBlacklist(event);
-        Config.dreamCrystalEffectBlacklist = new ArrayList<>(DREAM_CRYSTAL_EFFECT_BLACKLIST.get());
+        Config.dreamCrystalEffectBlacklist = List.copyOf(DREAM_CRYSTAL_EFFECT_BLACKLIST.get());
         Config.dreamCrystalUseEffectWhitelist = DREAM_CRYSTAL_USE_EFFECT_WHITELIST.get();
-        Config.dreamCrystalEffectWhitelist = new ArrayList<>(DREAM_CRYSTAL_EFFECT_WHITELIST.get());
+        Config.dreamCrystalEffectWhitelist = List.copyOf(DREAM_CRYSTAL_EFFECT_WHITELIST.get());
         Config.dreamCrystalExtraTrueDamageEnabled = DREAM_CRYSTAL_EXTRA_TRUE_DAMAGE_ENABLED.get();
         DreamCatCrystalBauble.invalidateBeneficialEffectsCache();
     }
