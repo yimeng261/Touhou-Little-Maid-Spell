@@ -6,9 +6,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -19,24 +22,53 @@ import java.util.UUID;
 
 /** 把玩家是否位于星途终岸结构内同步给客户端的常驻音乐控制器。 */
 public final class WinefoxStructureMusicEvents {
+    /** 玩家停留在同一区块时结构查询按间隔进行，跨区块或换维度时立即查询。 */
+    private static final int CHECK_INTERVAL_TICKS = 20;
     private static final ResourceKey<Structure> STELLAR_ENDSHORE = ResourceKey.create(
             Registries.STRUCTURE, ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, "stellar_endshore"));
-    /** 结构查询按间隔进行，进出结构的音乐切换最多延后这么多 tick。 */
-    private static final int CHECK_INTERVAL_TICKS = 10;
-    private static final Map<UUID, Boolean> LAST_STATE = new HashMap<>();
+    private static final Map<UUID, PlayerMusicState> PLAYER_STATES = new HashMap<>();
+
+    private static final class PlayerMusicState {
+        ResourceKey<Level> dimension;
+        ChunkPos chunkPos;
+        int lastCheckTick = Integer.MIN_VALUE;
+        Boolean inside;
+    }
 
     private WinefoxStructureMusicEvents() {
     }
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % CHECK_INTERVAL_TICKS != 0) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        UUID playerId = player.getUUID();
+        ResourceKey<Level> dimension = player.level().dimension();
+        ChunkPos chunkPos = player.chunkPosition();
+        int currentTick = player.tickCount;
+
+        PlayerMusicState state = PLAYER_STATES.get(playerId);
+        if (state != null
+                && dimension.equals(state.dimension)
+                && chunkPos.equals(state.chunkPos)
+                && currentTick - state.lastCheckTick >= 0
+                && currentTick - state.lastCheckTick < CHECK_INTERVAL_TICKS) {
             return;
         }
 
         boolean inside = isInsideStellarEndshore(player);
-        UUID playerId = player.getUUID();
-        Boolean previous = LAST_STATE.put(playerId, inside);
+        if (state == null) {
+            state = new PlayerMusicState();
+            PLAYER_STATES.put(playerId, state);
+        }
+        Boolean previous = state.inside;
+        state.dimension = dimension;
+        state.chunkPos = chunkPos;
+        state.lastCheckTick = currentTick;
+        state.inside = inside;
+
         if (previous == null || previous != inside) {
             PacketDistributor.sendToPlayer(player, new WinefoxStructureMusicMessage(inside));
         }
@@ -44,12 +76,17 @@ public final class WinefoxStructureMusicEvents {
 
     @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        LAST_STATE.remove(event.getEntity().getUUID());
+        PLAYER_STATES.remove(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        PLAYER_STATES.clear();
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        LAST_STATE.clear();
+        PLAYER_STATES.clear();
     }
 
     private static boolean isInsideStellarEndshore(ServerPlayer player) {

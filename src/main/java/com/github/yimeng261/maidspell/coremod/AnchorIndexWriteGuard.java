@@ -1,7 +1,7 @@
 package com.github.yimeng261.maidspell.coremod;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
-import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.world.entity.Entity;
@@ -53,7 +53,7 @@ final class AnchorIndexWriteGuard {
     static boolean protects(Object value) {
         if (value instanceof AnchorTrackedIndexEntry entry) value = entry.maidspell$trackedEntity();
         if (value instanceof EntityMaid maid) {
-            return maid.level().isClientSide() ? ClientMaidRemovalGuard.protectsIndex(maid)
+            return maid.level().isClientSide() ? ClientMaidRemovalBridge.protectsIndex(maid)
                     : MaidHardRemovalProtection.isRegisteredForIndexGuard(maid) && !MaidHardRemovalProtection.isRemovalAuthorized(maid);
         }
         if (value instanceof EntitySection<?> section) {
@@ -98,7 +98,7 @@ final class AnchorIndexWriteGuard {
 
         // 有锚定女仆时不允许外部代码替换世界持有的索引对象；原版的初始化与生命周期写入不经过这个调用点。
         if (!MaidHardRemovalProtection.hasRegisteredAnchors()
-                && !(net.neoforged.fml.loading.FMLEnvironment.dist.isClient() && ClientMaidRemovalGuard.hasProtectedIndexes())) {
+                && !ClientMaidRemovalBridge.hasProtectedIndexes()) {
             if (plainSet) observe(owner, slot, candidate);
             return true;
         }

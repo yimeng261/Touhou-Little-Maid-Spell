@@ -3,8 +3,11 @@ package com.github.yimeng261.maidspell.event;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.network.message.TravelerTitlesStructureMessage;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -21,6 +24,8 @@ import java.util.UUID;
 
 /** 同步玩家进入了哪个支持 Traveler's Titles 标题的结构。 */
 public final class TravelerTitlesStructureEvents {
+    /** 玩家停留在同一区块时结构查询按间隔进行，跨区块或换维度时立即查询。 */
+    private static final int CHECK_INTERVAL_TICKS = 20;
     private static final List<ResourceLocation> TITLED_STRUCTURES = List.of(
             id("relic_sanctum"),
             id("fallen_sanctum"),
@@ -29,21 +34,48 @@ public final class TravelerTitlesStructureEvents {
             id("hidden_retreat")
     );
 
-    /** 结构查询按间隔进行，进入结构后的标题最多延后这么多 tick。 */
-    private static final int CHECK_INTERVAL_TICKS = 10;
-    private static final Map<UUID, ResourceLocation> LAST_STRUCTURES = new HashMap<>();
+    private static final Map<UUID, PlayerStructureState> PLAYER_STATES = new HashMap<>();
+
+    private static final class PlayerStructureState {
+        ResourceKey<Level> dimension;
+        ChunkPos chunkPos;
+        int lastCheckTick = Integer.MIN_VALUE;
+        ResourceLocation lastStructure;
+    }
 
     private TravelerTitlesStructureEvents() {
     }
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % CHECK_INTERVAL_TICKS != 0) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        ResourceLocation current = findStructure(player);
         UUID playerId = player.getUUID();
-        ResourceLocation previous = LAST_STRUCTURES.put(playerId, current);
+        ResourceKey<Level> dimension = player.level().dimension();
+        ChunkPos chunkPos = player.chunkPosition();
+        int currentTick = player.tickCount;
+
+        PlayerStructureState state = PLAYER_STATES.get(playerId);
+        if (state != null
+                && dimension.equals(state.dimension)
+                && chunkPos.equals(state.chunkPos)
+                && currentTick - state.lastCheckTick >= 0
+                && currentTick - state.lastCheckTick < CHECK_INTERVAL_TICKS) {
+            return;
+        }
+
+        ResourceLocation current = findStructure(player);
+        if (state == null) {
+            state = new PlayerStructureState();
+            PLAYER_STATES.put(playerId, state);
+        }
+        ResourceLocation previous = state.lastStructure;
+        state.dimension = dimension;
+        state.chunkPos = chunkPos;
+        state.lastCheckTick = currentTick;
+        state.lastStructure = current;
+
         if (!Objects.equals(previous, current)) {
             PacketDistributor.sendToPlayer(player, new TravelerTitlesStructureMessage(current));
         }
@@ -51,17 +83,17 @@ public final class TravelerTitlesStructureEvents {
 
     @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        LAST_STRUCTURES.remove(event.getEntity().getUUID());
+        PLAYER_STATES.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
-        LAST_STRUCTURES.clear();
+        PLAYER_STATES.clear();
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        LAST_STRUCTURES.clear();
+        PLAYER_STATES.clear();
     }
 
     private static ResourceLocation findStructure(ServerPlayer player) {
