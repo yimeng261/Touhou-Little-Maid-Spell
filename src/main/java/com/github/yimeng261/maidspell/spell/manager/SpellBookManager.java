@@ -5,6 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.api.RegisterSpellBookProvidersEvent;
+import com.github.yimeng261.maidspell.compat.curios.CuriosCompat;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.LivingEntity;
@@ -385,6 +386,7 @@ public class SpellBookManager {
 
     public void initSpellBooks(EntityMaid maid){
         CombinedInvWrapper wrapper = maid.getAvailableInv(true);
+        List<ItemStack> curioStacks = collectCurioStacks(maid);
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
             try {
                 provider.clearSpellItems(maid);
@@ -392,11 +394,24 @@ public class SpellBookManager {
                     ItemStack itemStack = wrapper.getStackInSlot(slot);
                     provider.handleItemStack(maid, itemStack, true);
                 }
+                for (ItemStack curioStack : curioStacks) {
+                    provider.handleItemStack(maid, curioStack, true);
+                }
             } catch (Exception e) {
                 LOGGER.warn("Failed to rebuild spell books for provider {} and maid {}",
                         provider.getClass().getSimpleName(), maid.getUUID(), e);
             }
         }
+    }
+
+    private static List<ItemStack> collectCurioStacks(EntityMaid maid) {
+        List<ItemStack> stacks = new ArrayList<>();
+        try {
+            CuriosCompat.forEachMatchingCurio(maid, stack -> !stack.isEmpty(), stacks::add);
+        } catch (Exception e) {
+            LOGGER.warn("Failed to collect Curios items for maid {}", maid.getUUID(), e);
+        }
+        return stacks;
     }
 
     public void removeSpellItem(EntityMaid maid, ItemStack itemStack) {

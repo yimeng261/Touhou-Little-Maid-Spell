@@ -47,6 +47,7 @@ import org.slf4j.Logger;
 import javax.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** 梦云水晶的战斗、支援、耐久修复与复活效果。具体数值由各处理方法维护。 */
 public class DreamCatCrystalBauble implements IMaidBauble {
@@ -168,11 +169,16 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         });
     }
 
+    private static final AtomicBoolean commonCallbacksRegistered = new AtomicBoolean(false);
+
     /**
-     * 注册到 commonCoolDownCalc（在 Config.onLoad 后调用，防止被 resetCommonCoolDownCalc 清除）
+     * 注册到 commonCoolDownCalc（幂等，仅注册一次，避免配置热重载时重复叠加或并发清空）
      * 为被范围强化的邻近女仆降低法术冷却至 1/3
      */
     public static void registerCommonCallbacks() {
+        if (!commonCallbacksRegistered.compareAndSet(false, true)) {
+            return;
+        }
         Global.commonCoolDownCalc.add(coolDown -> {
             if (coolDown.maid == null) return null;
             if (isMaidBoosted(coolDown.maid)) {

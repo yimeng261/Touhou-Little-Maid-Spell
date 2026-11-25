@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -220,8 +221,13 @@ public class Global {
         baubleHurtHeadHandlers.add(new BaubleHurtHeadHandler(maid -> BaubleStateManager.hasBauble(maid, item), handler));
     }
 
+    private static final AtomicBoolean commonDamageCalcRegistered = new AtomicBoolean(false);
+    private static final AtomicBoolean commonCoolDownCalcRegistered = new AtomicBoolean(false);
+
     public static void resetCommonDamageCalc() {
-        commonHurtHandlers.clear();
+        if (!commonDamageCalcRegistered.compareAndSet(false, true)) {
+            return;
+        }
         commonHurtHandlers.add((event, maid) -> {
             LivingEntity entity = event.getEntity();
             if (com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver.areFriendly(maid, entity)) {
@@ -238,7 +244,9 @@ public class Global {
     }
 
     public static void resetCommonCoolDownCalc() {
-        commonCoolDownCalc.clear();
+        if (!commonCoolDownCalcRegistered.compareAndSet(false, true)) {
+            return;
+        }
         commonCoolDownCalc.add((coolDown -> {
             coolDown.cooldownticks = (int) (coolDown.cooldownticks * Config.coolDownMultiplier);
             return null;

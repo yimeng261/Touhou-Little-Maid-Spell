@@ -2,7 +2,6 @@ package com.github.yimeng261.maidspell;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-import java.util.ArrayList;
 
 /** 战斗相关的通用配置，存放在 combat.toml。 */
 final class ConfigCombat {
@@ -69,7 +68,7 @@ final class ConfigCombat {
         Config.farRange = FAR_RANGE.get();
         Config.meleeAttackInterval = MELEE_ATTACK_INTERVAL.get();
         Config.farAttackInterval = FAR_ATTACK_INTERVAL.get();
-        Config.ironsSpellBlacklist = new ArrayList<>(IRONS_SPELL_BLACKLIST.get());
+        Config.ironsSpellBlacklist = java.util.List.copyOf(IRONS_SPELL_BLACKLIST.get());
         Config.powerfulFriendlyFireProtection = POWERFUL_FRIENDLY_FIRE_PROTECTION.get();
     }
 }

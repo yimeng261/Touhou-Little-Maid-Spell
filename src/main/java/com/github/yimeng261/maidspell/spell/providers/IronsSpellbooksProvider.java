@@ -122,13 +122,6 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
         return spells;
     }
 
-    @Override
-    protected List<SpellSlot> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
-        List<SpellSlot> spells = new ArrayList<>(super.collectSpellFromAvailableSpellBooks(maid));
-        spells.addAll(collectSpellsFromCuriosSlots(maid));
-        return spells;
-    }
-
     /**
      * 检查物品是否为法术容器
      * 支持任何包含法术容器数据的物品

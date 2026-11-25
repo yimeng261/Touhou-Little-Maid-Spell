@@ -9,6 +9,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
@@ -108,16 +109,27 @@ public class SpellWhiteListSpellManager {
     }
 
     /**
+     * 安全检查物品是否为 Iron's Spellbooks 法术容器（软依赖隔离）。
+     */
+    public static boolean isSpellContainer(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !ModList.get().isLoaded("irons_spellbooks")) {
+            return false;
+        }
+        return IronsSpellbooksDataBridge.isContainer(stack);
+    }
+
+    /**
      * 从ItemStackHandler中的卷轴提取法术ID
      */
     private static List<String> extractSpellIdsFromScrolls(ItemStackHandler scrollHandler) {
         List<String> spellIds = new ArrayList<>();
-
+        if (!ModList.get().isLoaded("irons_spellbooks")) {
+            return spellIds;
+        }
         for (int i = 0; i < scrollHandler.getSlots(); i++) {
             ItemStack stack = scrollHandler.getStackInSlot(i);
             IronsSpellbooksDataBridge.collectSpellIds(stack, spellIds);
         }
-
         return spellIds;
     }
 
