@@ -9,7 +9,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** 登录与重生时把玩家的誓约进度同步给客户端。进度按 UUID 存档，重生不需要复制。 */
+/** 登录与重生时把玩家的誓约进度同步给客户端，登录时补发未到手的誓约信物。进度按 UUID 存档，重生不需要复制。 */
 @EventBusSubscriber(modid = MaidSpellMod.MOD_ID)
 public final class WinefoxProgressSyncEvents {
     private WinefoxProgressSyncEvents() {
@@ -18,6 +18,7 @@ public final class WinefoxProgressSyncEvents {
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            WinefoxChallengeProgress.deliverPendingVowCharm(player);
             sync(player);
         }
     }

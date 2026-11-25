@@ -1,21 +1,28 @@
 package com.github.yimeng261.maidspell.winefox;
 
+import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 星之魔女挑战的玩家进度：已击败、挑战进行中、常规胜利次数、专属胜利、是否听过星锚珍珠的教学。
+ * 星之魔女挑战的玩家进度：已击败、挑战进行中、常规胜利次数、专属胜利、是否听过星锚珍珠的教学、待发放的誓约信物。
  * 按 UUID 记在主世界存档里，挑战者离线或在别的维度时 Boss 也能记账和收尾。
  */
 @EventBusSubscriber(modid = MaidSpellMod.MOD_ID)
@@ -45,6 +52,8 @@ public final class WinefoxChallengeProgress extends SavedData {
     private final Set<UUID> soloWins = new HashSet<>();
     /** 已经听过二阶段落败后那段星锚珍珠教学的玩家。 */
     private final Set<UUID> voidLessonSeen = new HashSet<>();
+    /** 誓约魂符与蛋糕已经交出、但还没到手的玩家；延迟窗口内下线或停服，重登时补发。 */
+    private final Set<UUID> pendingVowCharm = new HashSet<>();
 
     private WinefoxChallengeProgress() {
     }
@@ -55,6 +64,7 @@ public final class WinefoxChallengeProgress extends SavedData {
         readUuids(tag.getList("Active", Tag.TAG_INT_ARRAY), data.active);
         readUuids(tag.getList("SoloWins", Tag.TAG_INT_ARRAY), data.soloWins);
         readUuids(tag.getList("VoidLessonSeen", Tag.TAG_INT_ARRAY), data.voidLessonSeen);
+        readUuids(tag.getList("PendingVowCharm", Tag.TAG_INT_ARRAY), data.pendingVowCharm);
         for (Tag entry : tag.getList("Wins", Tag.TAG_COMPOUND)) {
             CompoundTag winEntry = (CompoundTag) entry;
             if (winEntry.contains("Id", Tag.TAG_INT_ARRAY)) {
@@ -113,6 +123,37 @@ public final class WinefoxChallengeProgress extends SavedData {
         data.update(data.voidLessonSeen, playerId, true);
     }
 
+    /** 记下待发放的誓约魂符与蛋糕，延迟发放前下线或停服也不会丢。 */
+    public static void markPendingVowCharm(MinecraftServer server, UUID playerId) {
+        WinefoxChallengeProgress data = get(server);
+        data.update(data.pendingVowCharm, playerId, true);
+    }
+
+    /** 玩家有未领取的誓约信物时先清标记再发放，不丢也不重复发。 */
+    public static boolean deliverPendingVowCharm(ServerPlayer receiver) {
+        WinefoxChallengeProgress data = get(receiver.server);
+        UUID playerId = receiver.getUUID();
+        if (!data.pendingVowCharm.remove(playerId)) {
+            return false;
+        }
+        data.setDirty();
+        ItemStack soulCharm = StellarWitchStarterMaid.createSoulCharm(playerId);
+        if (!soulCharm.isEmpty()) {
+            ItemHandlerHelper.giveItemToPlayer(receiver, soulCharm);
+        } else {
+            // 模板缺失时给替代信物并提示玩家。
+            ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(InitItems.SMART_SLAB_EMPTY.get()));
+            receiver.displayClientMessage(Component.translatable(
+                    "entity.touhou_little_maid_spell.stellar_witch.vow_gift_missing"), false);
+        }
+        // 蛋糕始终发放；模板缺失时上面的空魂符代替已装魂符。
+        ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(Items.CAKE));
+        receiver.serverLevel().sendParticles(ParticleTypes.END_ROD,
+                receiver.getX(), receiver.getY(0.9D), receiver.getZ(),
+                16, 0.3D, 0.4D, 0.3D, 0.02D);
+        return true;
+    }
+
     public static boolean hasActiveChallenge(ServerPlayer player) {
         // 旧版本的挑战中标记可能因为挑战者离线或换维度而残留，直接丢弃
         player.getPersistentData().remove(LEGACY_ACTIVE_TAG);
@@ -156,6 +197,7 @@ public final class WinefoxChallengeProgress extends SavedData {
         tag.put("Active", writeUuids(this.active));
         tag.put("SoloWins", writeUuids(this.soloWins));
         tag.put("VoidLessonSeen", writeUuids(this.voidLessonSeen));
+        tag.put("PendingVowCharm", writeUuids(this.pendingVowCharm));
         ListTag winList = new ListTag();
         this.wins.forEach((playerId, count) -> {
             CompoundTag entry = new CompoundTag();

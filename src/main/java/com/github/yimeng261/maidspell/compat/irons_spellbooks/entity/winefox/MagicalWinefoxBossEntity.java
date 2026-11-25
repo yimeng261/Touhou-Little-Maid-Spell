@@ -9,8 +9,6 @@ import net.minecraft.world.level.portal.DimensionTransition;
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
-import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
-import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.DelayedServerTasks;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.NpcMerchantTrading;
@@ -129,7 +127,6 @@ import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.event.EventHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -2764,32 +2761,23 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        this.vowCharmGiven = true;
         UUID playerId = this.vowPlayerId;
+        if (serverLevel.getServer().getPlayerList().getPlayer(playerId) == null) {
+            return;
+        }
+        this.vowCharmGiven = true;
+        // 先把待发放标记写进存档：延迟窗口内玩家下线或停服，重登时由登录事件补发。
+        WinefoxChallengeProgress.markPendingVowCharm(serverLevel.getServer(), playerId);
         // 出手的观感：信物从她手边飞出，散一段星尘；到手时在玩家身上再补一次。
         serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(0.8D), this.getZ(),
             12, 0.25D, 0.25D, 0.25D, 0.02D);
         this.playSound(SoundEvents.ENDER_EYE_LAUNCH, 1.0F, 1.4F);
         DelayedServerTasks.schedule(serverLevel, VOW_CHARM_FLIGHT_TICKS, () -> {
-            // 玩家可能在延迟期间下线。
+            // 玩家可能在延迟期间下线；下线时待发放标记仍在存档里，重登时补发。
             ServerPlayer receiver = serverLevel.getServer().getPlayerList().getPlayer(playerId);
-            if (receiver == null) {
-                return;
+            if (receiver != null) {
+                WinefoxChallengeProgress.deliverPendingVowCharm(receiver);
             }
-            ItemStack soulCharm = StellarWitchStarterMaid.createSoulCharm(playerId);
-            if (!soulCharm.isEmpty()) {
-                ItemHandlerHelper.giveItemToPlayer(receiver, soulCharm);
-            } else {
-                // 模板缺失时给替代信物并提示玩家。
-                ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(InitItems.SMART_SLAB_EMPTY.get()));
-                receiver.displayClientMessage(Component.translatable(
-                        "entity.touhou_little_maid_spell.stellar_witch.vow_gift_missing"), false);
-            }
-            // 蛋糕始终发放；模板缺失时上面的空魂符代替已装魂符。
-            ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(Items.CAKE));
-            serverLevel.sendParticles(ParticleTypes.END_ROD,
-                receiver.getX(), receiver.getY(0.9D), receiver.getZ(),
-                16, 0.3D, 0.4D, 0.3D, 0.02D);
         });
     }
 
