@@ -14,12 +14,16 @@ import com.github.yimeng261.maidspell.utils.DataItem;
 import net.magicterra.stagewright.test.Game;
 import net.magicterra.stagewright.test.Plot;
 import net.magicterra.stagewright.test.Scene;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.TestReporter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
@@ -41,6 +46,7 @@ class HealthWriteGuardTest {
     private static final String SOUL_BOOK = NS + "soul_book";
     private static final String HAIRPIN = NS + "hairpin";
     private static final String WOUND_RIME = NS + "wound_rime_blade";
+    private static final ResourceLocation MAX_HEALTH_BONUS = ResourceLocation.parse(NS + "test_max_health_bonus");
 
     /** 像抢先接管 setHealth 的模组那样，把截断后的生命直接写进同步数据。 */
     private static void foreignWrite(LivingEntity entity, float health) {
@@ -171,6 +177,28 @@ class HealthWriteGuardTest {
             float after = owner.getHealth();
             owner.setHealth(owner.getMaxHealth());
             ctx.check(after).as("致死一击后主人的生命").isEqualTo(0.0F);
+        });
+    }
+
+    @DisplayName("魂之书保护主人：生命上限加成移除后主人生命照常截到新上限，截到上限以下的直接写入仍被拦下")
+    @Test
+    void soulBookAllowsOwnerMaxHealthClamp(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.flat(game, plot, reporter);
+        ctx.run(() -> {
+            ServerPlayer owner = Owners.visitor(ctx, "TlmsHealthOwner", 0, 0, 0);
+            AttributeInstance maxHealth = Objects.requireNonNull(owner.getAttribute(Attributes.MAX_HEALTH));
+            ctx.cleanup(() -> maxHealth.removeModifier(MAX_HEALTH_BONUS));
+            maxHealth.addTransientModifier(new AttributeModifier(MAX_HEALTH_BONUS, 20.0D,
+                    AttributeModifier.Operation.ADD_VALUE));
+            owner.setHealth(owner.getMaxHealth());
+            Players.ownedMaid(ctx, owner, 2, 0, 0, SOUL_BOOK);
+
+            maxHealth.removeModifier(MAX_HEALTH_BONUS);
+            owner.setHealth(owner.getMaxHealth());
+            ctx.check(owner.getHealth()).as("移除加成并截到上限后主人的生命").isEqualTo(owner.getMaxHealth());
+
+            foreignWrite(owner, owner.getMaxHealth() - 1.0F);
+            ctx.check(owner.getHealth()).as("截到上限以下的直接写入后主人的生命").isEqualTo(owner.getMaxHealth());
         });
     }
 

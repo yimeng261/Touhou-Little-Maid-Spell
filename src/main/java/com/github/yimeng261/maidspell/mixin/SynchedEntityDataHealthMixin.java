@@ -97,7 +97,10 @@ public abstract class SynchedEntityDataHealthMixin {
         }
     }
 
-    /** 发簪试探主人受伤时截下伤害量；魂之书保护主人时，不是正常受伤的掉血被拦下。 */
+    /**
+     * 发簪试探主人受伤时截下伤害量；魂之书保护主人时，不是正常受伤的掉血被拦下。
+     * 生命上限下降后截到上限不是伤害，照常写入。
+     */
     @Unique
     private static void maidspell$guardPlayerHealthDecrease(ServerPlayer player, float requestedHealth, CallbackInfo ci) {
         float hurtDamage = MaidDamageProcessor.commonHurtDamage(requestedHealth, player);
@@ -106,6 +109,9 @@ public abstract class SynchedEntityDataHealthMixin {
         if (HairpinBauble.captureRedirectedDamage(player, dropped)) {
             player.invulnerableTime = 0;
             ci.cancel();
+            return;
+        }
+        if (requestedHealth >= player.getMaxHealth()) {
             return;
         }
         if (!commonHurt && SoulBookBauble.hasOwnerProtection(player.getUUID())) {
