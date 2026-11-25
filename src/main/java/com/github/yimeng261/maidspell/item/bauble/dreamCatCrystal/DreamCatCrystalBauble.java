@@ -46,6 +46,7 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** 梦云水晶的战斗、支援、耐久修复与复活效果。具体数值由各处理方法维护。 */
 public class DreamCatCrystalBauble implements IMaidBauble {
@@ -56,7 +57,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     private static final String LEGACY_FROZEN_UNTIL_TAG = MaidSpellMod.MOD_ID + ":dream_crystal_frozen_until";
 
     // ========== 范围强化追踪 ==========
-    private static final Map<UUID, BoostedMaidState> BOOSTED_MAIDS = new HashMap<>();
+    private static final Map<UUID, BoostedMaidState> BOOSTED_MAIDS = new ConcurrentHashMap<>();
     private static final PriorityQueue<ScheduledExpiry> BOOSTED_MAID_EXPIRIES =
             new PriorityQueue<>(Comparator.comparingLong(ScheduledExpiry::expiry));
 
@@ -252,6 +253,13 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         baubleItem.remove(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_TICKS);
         baubleItem.remove(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_UNTIL);
         removeWearerEffects(maid);
+    }
+
+    public static void cleanupMaid(UUID maidId) {
+        if (maidId == null) {
+            return;
+        }
+        BOOSTED_MAIDS.remove(maidId);
     }
 
     public void removeWearerEffects(LivingEntity maid) {

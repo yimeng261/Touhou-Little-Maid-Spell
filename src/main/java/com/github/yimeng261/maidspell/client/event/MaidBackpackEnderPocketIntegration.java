@@ -357,6 +357,15 @@ public class MaidBackpackEnderPocketIntegration {
     }
 
     /**
+     * 退出世界或断开连接时清空全部跨世界状态与 GUI 引用。
+     */
+    public static void clearSession() {
+        clearCache();
+        currentMaidInfos.clear();
+        lastScreen = null;
+    }
+
+    /**
      * 强制刷新数据（用于女仆状态变化时）
      */
     public static void forceRefreshData() {

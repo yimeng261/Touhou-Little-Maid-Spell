@@ -209,6 +209,10 @@ public final class FriendlyDamageHealthGuard {
         return entry;
     }
 
+    public static void clear() {
+        ACTIVE.clear();
+    }
+
     private static void release(LivingEntity target) {
         ACTIVE.remove(target.getUUID());
     }

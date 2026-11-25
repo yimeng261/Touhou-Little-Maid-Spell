@@ -27,6 +27,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -94,6 +95,12 @@ public final class StarfallGardenRetrofit {
         }
         pendingPlacement = null;
         StarfallGardenData.refundPlacementAttempt(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        StarfallGardenData.resetSession();
+        pendingPlacement = null;
     }
 
     /** 出生点区块生成前恢复存档闸门，防止旧存档多生成一座。 */

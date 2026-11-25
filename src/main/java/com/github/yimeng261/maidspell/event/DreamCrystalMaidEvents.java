@@ -133,8 +133,24 @@ public class DreamCrystalMaidEvents {
      */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
         TrueDamageUtil.processQueuedTrueDamage();
-        DreamCatCrystalBauble.processScheduledEffects(event.getServer());
+        DreamCatCrystalBauble.processScheduledEffects(server);
+        if (!MAID_ATTACKED_BOSSES.isEmpty() && server.getTickCount() % 1200 == 0) {
+            long currentTime = PortableTimerMath.overworldGameTime(server);
+            MAID_ATTACKED_BOSSES.entrySet().removeIf(entry -> {
+                Map<UUID, Long> bosses = entry.getValue();
+                bosses.entrySet().removeIf(bossEntry ->
+                        PortableTimerMath.saturatingSubtract(currentTime, bossEntry.getValue()) >= BOSS_AGGRO_TIMEOUT);
+                return bosses.isEmpty();
+            });
+        }
+    }
+
+    public static void cleanupMaid(UUID maidUUID) {
+        if (maidUUID != null) {
+            MAID_ATTACKED_BOSSES.remove(maidUUID);
+        }
     }
 
     /** 旧版本时停定身的生物一定是 NoAI，先按它筛掉普通生物，不给每只生物都读一遍持久数据 */

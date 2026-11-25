@@ -17,11 +17,14 @@ import com.github.yimeng261.maidspell.dimension.PlayerRetreatManager;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import com.github.yimeng261.maidspell.item.bauble.anchorCore.AnchorCoreBauble;
+import com.github.yimeng261.maidspell.item.bauble.dreamCatCrystal.DreamCatCrystalBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketService;
 import com.github.yimeng261.maidspell.item.bauble.silverCercis.SilverCercisBauble;
 import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
+import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturnBauble;
 import com.github.yimeng261.maidspell.item.bauble.woundRimeBlade.WoundRimeBladeBauble;
 import com.github.yimeng261.maidspell.item.common.WindSeekingBell.WindSeekingBell;
 import com.github.yimeng261.maidspell.network.message.S2CEnderPocketPushUpdate;
@@ -31,6 +34,7 @@ import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import com.github.yimeng261.maidspell.spell.providers.PsiProvider;
 import com.github.yimeng261.maidspell.task.SpellCombatMeleeTask;
+import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
@@ -747,18 +751,24 @@ public class MaidSpellEventHandler {
         SpellBookManager.clearAll();
         MaidSuppressionZone.clear();
         WindSeekingBell.clearAwaitingResults();
+        FriendlyDamageHealthGuard.clear();
+        StellarWitchStarterMaid.clearCache();
     }
 
     private static void cleanupMaidBaubleRuntimeState(UUID maidId) {
         SoulBookBauble.cleanupMaid(maidId);
         WoundRimeBladeBauble.cleanupMaid(maidId);
         SilverCercisBauble.cleanupMaid(maidId);
+        DreamCatCrystalBauble.cleanupMaid(maidId);
+        SpringBloomReturnBauble.cleanupMaid(maidId);
+        DreamCrystalMaidEvents.cleanupMaid(maidId);
     }
 
     private static void clearBaubleRuntimeState() {
         SoulBookBauble.clearSession();
         WoundRimeBladeBauble.clearSession();
         SilverCercisBauble.clearSession();
+        SpringBloomReturnBauble.clearSession();
     }
 
     @SubscribeEvent

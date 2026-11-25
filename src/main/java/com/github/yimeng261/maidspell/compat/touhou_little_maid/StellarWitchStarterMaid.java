@@ -82,6 +82,12 @@ public final class StellarWitchStarterMaid {
         return cached;
     }
 
+    /** 停服时放掉模板缓存和它持有的资源管理器，防止跨存档串用。 */
+    public static synchronized void clearCache() {
+        cachedFor = null;
+        cached = null;
+    }
+
     @Nullable
     private static CompoundTag readTemplate(ResourceManager resourceManager) {
         try {
