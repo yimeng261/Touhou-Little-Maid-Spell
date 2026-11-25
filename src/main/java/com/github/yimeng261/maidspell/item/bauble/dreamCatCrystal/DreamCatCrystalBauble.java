@@ -221,12 +221,15 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         Global.registerBaubleHurtHeadHandler(MaidSpellItems.DREAM_CAT_CRYSTAL.get(), context -> {
             if (TrueDamageUtil.isApplyingQueuedDamage()) return;
             EntityMaid maid = context.getSourceMaid();
-            if (maid == null) {
+            if (maid == null || MaidSuppressionZone.suppresses(maid)) {
                 return;
             }
 
             LivingEntity target = context.getTarget();
-            if (!IAuthoritativeHealth.combatAlive(target)) {
+            if (!IAuthoritativeHealth.combatAlive(target)
+                    || target instanceof Player
+                    || target instanceof EntityMaid
+                    || MaidSpellAllyResolver.areFriendly(maid, target)) {
                 return;
             }
 
@@ -248,6 +251,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
                         && IAuthoritativeHealth.combatAlive(entity)
                         && !(entity instanceof Player)
                         && !(entity instanceof EntityMaid)
+                        && !MaidSpellAllyResolver.areFriendly(maid, entity)
                 ).forEach(nearby -> TrueDamageUtil.dealTrueDamage(nearby, barrageDamage, maid));
             }
 
@@ -494,17 +498,20 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     // ========== 范围女仆强化 ==========
     private void applyRangeMaidBoost(LivingEntity sourceMaid) {
+        if (MaidSuppressionZone.suppresses(sourceMaid)) {
+            return;
+        }
         MinecraftServer server = sourceMaid.getServer();
         if (server == null) {
             return;
         }
         long expiry = PortableTimerMath.saturatingAdd(globalGameTime(server), 40L);
 
-        // 扫描 20 格内的女仆（排除自身）
+        // 扫描 20 格内的友方女仆（排除自身与敌对女仆）
         List<EntityMaid> nearbyMaids = sourceMaid.level().getEntitiesOfClass(
             EntityMaid.class,
             sourceMaid.getBoundingBox().inflate(20.0),
-            m -> m != sourceMaid && m.isAlive()
+            m -> m != sourceMaid && m.isAlive() && MaidSpellAllyResolver.areFriendly(sourceMaid, m)
         );
 
         for (EntityMaid nearMaid : nearbyMaids) {

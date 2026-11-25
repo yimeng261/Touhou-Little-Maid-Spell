@@ -4,6 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IMaidSpellData;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.utils.DataItem;
+import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
@@ -166,7 +167,7 @@ public class Global {
         }
 
         EntityMaid maid = context.getSourceMaid();
-        if (maid == null) {
+        if (maid == null || MaidSuppressionZone.suppresses(maid)) {
             return context;
         }
 

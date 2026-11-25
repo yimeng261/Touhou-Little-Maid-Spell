@@ -7,9 +7,18 @@ import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.item.bauble.silverCercis.SilverCercisBauble;
 import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.registries.ForgeRegistries;
 import oshi.util.tuples.Pair;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 public final class MaidDamageProcessor {
     private static final float HEALTH_EPSILON = 1.0E-4F;
@@ -110,16 +119,52 @@ public final class MaidDamageProcessor {
     }
 
     public static void applyBaubleHandlers(DataItem dataItem, EntityMaid maid) {
-        Global.baubleSetHealthHandlers.forEach((item, func) -> {
-            if (BaubleStateManager.hasBauble(maid, item)) {
-                func.apply(dataItem);
+        if (dataItem.isCanceled()) {
+            return;
+        }
+        for (Map.Entry<Item, Function<DataItem, Void>> entry : Global.baubleSetHealthHandlers.entrySet()) {
+            if (dataItem.isCanceled()) {
+                return;
             }
-        });
-        Global.baubleSetHealthFinalHandlers.forEach((item, func) -> {
-            if (BaubleStateManager.hasBauble(maid, item)) {
-                func.apply(dataItem);
+            if (BaubleStateManager.hasBauble(maid, entry.getKey())) {
+                entry.getValue().apply(dataItem);
             }
-        });
+        }
+        if (dataItem.isCanceled()) {
+            return;
+        }
+
+        List<Map.Entry<Item, Function<DataItem, Void>>> finalHandlers =
+                new ArrayList<>(Global.baubleSetHealthFinalHandlers.entrySet());
+        finalHandlers.sort(Comparator
+                .comparingInt((Map.Entry<Item, Function<DataItem, Void>> e) -> finalHandlerPriority(e.getKey()))
+                .thenComparing(e -> {
+                    ResourceLocation key = ForgeRegistries.ITEMS.getKey(e.getKey());
+                    return key == null ? "" : key.toString();
+                }));
+        for (Map.Entry<Item, Function<DataItem, Void>> entry : finalHandlers) {
+            if (dataItem.isCanceled()) {
+                return;
+            }
+            if (BaubleStateManager.hasBauble(maid, entry.getKey())) {
+                entry.getValue().apply(dataItem);
+            }
+        }
+    }
+
+    /**
+     * 为最终减伤处理器提供确定性执行顺序：
+     * 1. 梦云水晶（30% 抗性 + 单次伤害上限 40）先于分摊/联动减半结算，
+     *    确保同戴梦云水晶与双心链时稳定生效且不受 ConcurrentHashMap 哈希顺序影响。
+     */
+    private static int finalHandlerPriority(Item item) {
+        if (item == MaidSpellItems.DREAM_CAT_CRYSTAL.get()) {
+            return 100;
+        }
+        if (item == MaidSpellItems.DOUBLE_HEART_CHAIN.get()) {
+            return 200;
+        }
+        return 1000;
     }
 
     public static MaidHealthChange processMaidHealthDecrease(EntityMaid maid, float requestedHealth) {
@@ -146,10 +191,14 @@ public final class MaidDamageProcessor {
         }
 
         processSoulBook(dataItem);
+        if (dataItem.isCanceled()) {
+            return MaidHealthChange.block();
+        }
+
         applyBaubleHandlers(dataItem, maid);
 
         if (dataItem.isCanceled()) {
-            dataItem.setAmount(0.0f);
+            return MaidHealthChange.block();
         }
 
         return MaidHealthChange.write(Math.max(0.0f, currentHealth - dataItem.getAmount()));

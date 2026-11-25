@@ -602,9 +602,9 @@ public class MaidSpellEventHandler {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onMaidBaubleRuntimeCleanup(LivingDeathEvent event) {
-        if (event.getEntity() instanceof EntityMaid maid && !maid.level().isClientSide()) {
+        if (!event.isCanceled() && event.getEntity() instanceof EntityMaid maid && !maid.level().isClientSide()) {
             cleanupMaidBaubleRuntimeState(maid.getUUID());
         }
     }
