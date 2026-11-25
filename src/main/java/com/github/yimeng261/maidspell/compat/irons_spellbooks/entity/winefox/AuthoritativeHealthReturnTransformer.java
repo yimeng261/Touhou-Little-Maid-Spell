@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
+import com.github.yimeng261.maidspell.Config;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -23,6 +24,7 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
     private static final String RAW_HEALTH_METHOD = "maidspell$authoritativeHealth";
     private static final Set<String> HEALTH_METHOD_NAMES = Set.of("getHealth", "m_21223_");
     private static boolean installed;
+    private static boolean attempted;
 
     private boolean transformedHealth;
     private boolean transformedMaxHealth;
@@ -31,9 +33,15 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
     }
 
     public static synchronized void install() {
-        if (installed) {
+        if (installed || attempted) {
             return;
         }
+        if (!Config.winefoxAuthoritativeHealthAgentEnabled) {
+            attempted = true;
+            LOGGER.info("Authoritative health return guard disabled by configuration");
+            return;
+        }
+        attempted = true;
         Instrumentation instrumentation;
         try {
             instrumentation = ByteBuddyAgentInstaller.install();
@@ -60,7 +68,26 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
             LOGGER.info("Installed authoritative health return guard");
         } catch (Throwable exception) {
             instrumentation.removeTransformer(transformer);
+            rollbackPartialRetransform(instrumentation, transformer);
             LOGGER.error("Could not transform the boss health view", exception);
+        }
+    }
+
+    private static void rollbackPartialRetransform(Instrumentation instrumentation,
+                                                   AuthoritativeHealthReturnTransformer transformer) {
+        if (transformer.transformedHealth) {
+            try {
+                instrumentation.retransformClasses(MagicalWinefoxBossEntity.class);
+            } catch (Throwable rollbackError) {
+                LOGGER.warn("Could not roll back MagicalWinefoxBossEntity transformation", rollbackError);
+            }
+        }
+        if (transformer.transformedMaxHealth) {
+            try {
+                instrumentation.retransformClasses(LivingEntity.class);
+            } catch (Throwable rollbackError) {
+                LOGGER.warn("Could not roll back LivingEntity transformation", rollbackError);
+            }
         }
     }
 
@@ -71,11 +98,11 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
             return null;
         }
         if (LIVING_ENTITY.equals(className)) {
-            return transformMaxHealth(classfileBuffer);
+            return transformMaxHealth(loader, classfileBuffer);
         }
         try {
             ClassReader reader = new ClassReader(classfileBuffer);
-            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            ClassWriter writer = new LoaderAwareClassWriter(reader, loader);
             boolean[] found = {false};
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
                 @Override
@@ -99,7 +126,7 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
                         }
                     };
                 }
-            }, 0);
+            }, ClassReader.EXPAND_FRAMES);
             if (!found[0]) {
                 LOGGER.error("Boss getHealth method was not found during retransformation");
                 return null;
@@ -112,10 +139,10 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
         }
     }
 
-    private byte[] transformMaxHealth(byte[] classfileBuffer) {
+    private byte[] transformMaxHealth(ClassLoader loader, byte[] classfileBuffer) {
         try {
             ClassReader reader = new ClassReader(classfileBuffer);
-            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            ClassWriter writer = new LoaderAwareClassWriter(reader, loader);
             boolean[] found = {false};
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
                 @Override
@@ -141,11 +168,10 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
                                     "maidspell$authoritativeMaxHealth", "()F", true);
                             super.visitInsn(Opcodes.FRETURN);
                             super.visitLabel(original);
-                            super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
                         }
                     };
                 }
-            }, 0);
+            }, ClassReader.EXPAND_FRAMES);
             if (!found[0]) {
                 LOGGER.error("LivingEntity getMaxHealth method was not found during retransformation");
                 return null;
@@ -155,6 +181,38 @@ public final class AuthoritativeHealthReturnTransformer implements ClassFileTran
         } catch (Throwable exception) {
             LOGGER.error("Failed to transform the maximum health return", exception);
             return null;
+        }
+    }
+
+    private static final class LoaderAwareClassWriter extends ClassWriter {
+        private final ClassLoader loader;
+
+        private LoaderAwareClassWriter(ClassReader reader, ClassLoader loader) {
+            super(reader, ClassWriter.COMPUTE_FRAMES);
+            this.loader = loader != null ? loader : AuthoritativeHealthReturnTransformer.class.getClassLoader();
+        }
+
+        @Override
+        protected String getCommonSuperClass(String type1, String type2) {
+            try {
+                Class<?> class1 = Class.forName(type1.replace('/', '.'), false, this.loader);
+                Class<?> class2 = Class.forName(type2.replace('/', '.'), false, this.loader);
+                if (class1.isAssignableFrom(class2)) {
+                    return type1;
+                }
+                if (class2.isAssignableFrom(class1)) {
+                    return type2;
+                }
+                if (class1.isInterface() || class2.isInterface()) {
+                    return "java/lang/Object";
+                }
+                do {
+                    class1 = class1.getSuperclass();
+                } while (class1 != null && !class1.isAssignableFrom(class2));
+                return class1 == null ? "java/lang/Object" : class1.getName().replace('.', '/');
+            } catch (Throwable ignored) {
+                return "java/lang/Object";
+            }
         }
     }
 }

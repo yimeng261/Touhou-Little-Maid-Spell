@@ -25,18 +25,31 @@ final class ByteBuddyAgentInstaller {
             "/META-INF/maidspell/byte-buddy-agent-1.15.11.jar";
     private static final String INSTALLER = "net.bytebuddy.agent.Installer";
     private static final Logger LOGGER = LoggerFactory.getLogger(ByteBuddyAgentInstaller.class);
+    private static final Object ATTACH_LOCK = new Object();
 
     private ByteBuddyAgentInstaller() {
     }
 
     static Instrumentation install() throws ReflectiveOperationException {
-        try (InputStream input = ByteBuddyAgentInstaller.class.getResourceAsStream(AGENT_RESOURCE)) {
-            if (input == null) {
-                throw new IllegalStateException("Missing bundled Byte Buddy agent resource");
-            }
-            Path agentJar = Files.createTempFile("maidspell-bytebuddy-", ".jar");
-            try {
-                Files.copy(input, agentJar, StandardCopyOption.REPLACE_EXISTING);
+        synchronized (ATTACH_LOCK) {
+            try (InputStream input = ByteBuddyAgentInstaller.class.getResourceAsStream(AGENT_RESOURCE)) {
+                if (input == null) {
+                    throw new IllegalStateException("Missing bundled Byte Buddy agent resource");
+                }
+                Path agentJar = Files.createTempFile("maidspell-bytebuddy-", ".jar");
+                agentJar.toFile().deleteOnExit();
+                try {
+                    Files.copy(input, agentJar, StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.io.IOException copyError) {
+                    try {
+                        Files.deleteIfExists(agentJar);
+                    } catch (java.io.IOException ignored) {
+                        // Best-effort cleanup if copying failed before attachment.
+                    }
+                    throw copyError;
+                }
+                // Keep the temp agent jar on disk until JVM exit: unlinking it immediately on
+                // Linux/macOS removes the jar from the active system classpath while still in use.
                 try {
                     Instrumentation fresh = installFreshAgent(agentJar);
                     LOGGER.info("Attached a fresh Byte Buddy agent");
@@ -46,17 +59,10 @@ final class ByteBuddyAgentInstaller {
                             + "falling back to the existing instrumentation", exception);
                 }
                 return installViaByteBuddy(agentJar);
-            } finally {
-                try {
-                    Files.deleteIfExists(agentJar);
-                } catch (java.io.IOException ignored) {
-                    // Windows keeps the loaded agent jar open until JVM exit.
-                    agentJar.toFile().deleteOnExit();
-                }
+            } catch (ReflectiveOperationException | java.io.IOException exception) {
+                throw exception instanceof ReflectiveOperationException reflective
+                        ? reflective : new ReflectiveOperationException(exception);
             }
-        } catch (ReflectiveOperationException | java.io.IOException exception) {
-            throw exception instanceof ReflectiveOperationException reflective
-                    ? reflective : new ReflectiveOperationException(exception);
         }
     }
 

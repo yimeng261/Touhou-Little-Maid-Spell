@@ -103,6 +103,7 @@ public final class Config {
     public static volatile int winefoxInvisibilitySearchTicks = 200;
     public static volatile boolean winefoxMovementGuardEnabled = true;
     public static volatile boolean winefoxPreventRiding = true;
+    public static volatile boolean winefoxAuthoritativeHealthAgentEnabled = true;
 
     private static volatile boolean combatLoaded;
     private static volatile boolean baublesLoaded;

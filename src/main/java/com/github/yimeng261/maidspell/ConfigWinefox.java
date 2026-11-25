@@ -111,6 +111,10 @@ final class ConfigWinefox {
             .comment("是否禁止星之魔女骑乘或被骑乘；关闭后第三方载具可以把她带走（移动判定处理不了载具内的位置同步）",
                     "Whether the Stellar Witch is forbidden from riding or carrying passengers; disabling this lets third-party vehicles carry her away.")
             .define("winefoxPreventRiding", true);
+    private static final ForgeConfigSpec.BooleanValue AUTHORITATIVE_HEALTH_AGENT_ENABLED = BUILDER
+            .comment("是否启用运行时 ByteBuddy 代理以强制同步星之魔女的权威血量视图；若服务端 JVM 禁止自附加或安全策略受限可关闭",
+                    "Whether to attach the runtime ByteBuddy agent to enforce the Stellar Witch authoritative health view; disable if the JVM blocks self-attach.")
+            .define("winefoxAuthoritativeHealthAgentEnabled", true);
 
     static {
         BUILDER.pop();
@@ -147,5 +151,6 @@ final class ConfigWinefox {
         Config.winefoxInvisibilitySearchTicks = INVISIBILITY_SEARCH_TICKS.get();
         Config.winefoxMovementGuardEnabled = MOVEMENT_GUARD_ENABLED.get();
         Config.winefoxPreventRiding = PREVENT_RIDING.get();
+        Config.winefoxAuthoritativeHealthAgentEnabled = AUTHORITATIVE_HEALTH_AGENT_ENABLED.get();
     }
 }

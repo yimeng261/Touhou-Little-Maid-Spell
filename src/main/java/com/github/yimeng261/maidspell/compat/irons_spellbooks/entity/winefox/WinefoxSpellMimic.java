@@ -43,8 +43,7 @@ final class WinefoxSpellMimic {
                             && player.getUUID().equals(maid.getOwnerUUID()))
                     .forEach(maid -> collectMaidSpells(maid, spells));
         }
-        spells.removeIf(data -> data == null || data.getSpell() == null
-                || data.getSpell() == io.redspace.ironsspellbooks.api.registry.SpellRegistry.none());
+        spells.removeIf(data -> data == null || !WinefoxBossSpells.canMimicSpell(data.getSpell()));
         if (spells.isEmpty()) {
             return;
         }
