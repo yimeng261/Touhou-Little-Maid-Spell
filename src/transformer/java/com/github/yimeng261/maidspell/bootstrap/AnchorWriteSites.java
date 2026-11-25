@@ -31,6 +31,17 @@ final class AnchorWriteSites {
             Map.entry("net/minecraft/server/level/ChunkMap", Set.of("entityMap", "f_140150_")),
             Map.entry("net/minecraft/server/level/ServerLevel", Set.of("entityTickList", "entityManager", "navigatingMobs", "f_143243_", "f_143244_", "f_143246_")),
             Map.entry("net/minecraft/client/multiplayer/ClientLevel", Set.of("tickingEntities", "entityStorage", "f_171630_", "f_171631_")));
+    private static final Set<String> VH_READS = Set.of(
+            "get", "getVolatile", "getAcquire", "getOpaque");
+    private static final Set<String> VH_WRITES = Set.of(
+            "set", "setVolatile", "setRelease", "setOpaque",
+            "compareAndSet", "compareAndExchange", "compareAndExchangeAcquire", "compareAndExchangeRelease",
+            "weakCompareAndSetPlain", "weakCompareAndSet", "weakCompareAndSetAcquire", "weakCompareAndSetRelease",
+            "getAndSet", "getAndSetAcquire", "getAndSetRelease",
+            "getAndAdd", "getAndAddAcquire", "getAndAddRelease",
+            "getAndBitwiseOr", "getAndBitwiseOrAcquire", "getAndBitwiseOrRelease",
+            "getAndBitwiseAnd", "getAndBitwiseAndAcquire", "getAndBitwiseAndRelease",
+            "getAndBitwiseXor", "getAndBitwiseXorAcquire", "getAndBitwiseXorRelease");
     private static final Set<String> MUTATORS = Set.of("add", "addAll", "remove", "removeFirst", "removeLast",
             "removeFirstInt", "removeLastInt", "removeFirstLong", "removeLastLong", "rem", "removeAll", "removeIf", "retainAll", "clear", "put", "putAll",
             "putIfAbsent", "putAndMoveToFirst", "putAndMoveToLast", "replace", "replaceAll", "compute", "computeIfAbsent",
@@ -60,8 +71,11 @@ final class AnchorWriteSites {
         if (!(insn instanceof MethodInsnNode call) || call.getOpcode() == Opcodes.INVOKESTATIC) return null;
         if (call.desc.equals("()V") && (call.name.equals("onClientRemoval") || call.name.equals("m_142036_"))) return "clientRemoval";
         if (LOOKUP.equals(call.owner) && (call.name.equals("findVarHandle") || call.name.equals("unreflectVarHandle"))) return "lookup";
-        if (VH.equals(call.owner)) return call.name.equals("get") || call.name.equals("getAcquire")
-                || call.name.equals("getOpaque") || call.name.equals("getVolatile") ? "handleRead" : "handleWrite";
+        if (VH.equals(call.owner)) {
+            if (VH_READS.contains(call.name)) return "handleRead";
+            if (VH_WRITES.contains(call.name)) return "handleWrite";
+            return null;
+        }
         if (call.owner.startsWith("java/util/") || call.owner.startsWith("it/unimi/dsi/fastutil/")
                 || call.owner.equals("net/minecraft/util/ClassInstanceMultiMap")) {
             if (MUTATORS.contains(call.name)) return "mutation";
@@ -80,6 +94,10 @@ final class AnchorWriteSites {
     }
 
     static ClassNode rewrite(ClassNode node) {
+        // INVOKEDYNAMIC requires class file version >= Java 7 (V1_7 = 51).
+        if ((node.version & 0xFFFF) < Opcodes.V1_7) {
+            return node;
+        }
         node.methods.forEach(method -> {
             for (var insn : method.instructions.toArray()) {
                 String kind = kind(insn, method.name.equals("<init>"));
