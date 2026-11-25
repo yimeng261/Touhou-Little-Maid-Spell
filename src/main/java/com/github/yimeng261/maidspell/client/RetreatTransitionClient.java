@@ -29,6 +29,7 @@ public final class RetreatTransitionClient {
     private static final int COVER_AFTER_MS = 2200;
     private static final int HOLD_MS = 500;
     private static final int REVEAL_MS = 800;
+    private static final int CHUNK_COMPILED_FALLBACK_MS = 2500;
     private static final int MAX_COVER_MS = 35000;
     private static Playback active;
 
@@ -102,7 +103,7 @@ public final class RetreatTransitionClient {
                 active = null;
                 return;
             }
-            if (dimension.equals(playback.target) && terrainReady(minecraft)) {
+            if (dimension.equals(playback.target) && terrainReady(minecraft, coveredFor)) {
                 if (playback.mayReveal) {
                     playback.revealedAt = now;
                 } else if (!playback.reportedReady) {
@@ -128,12 +129,21 @@ public final class RetreatTransitionClient {
         NetworkHandler.CHANNEL.sendToServer(new RetreatTransitionAckMessage(playback.token, stage));
     }
 
-    private static boolean terrainReady(Minecraft minecraft) {
+    private static boolean terrainReady(Minecraft minecraft, long coveredFor) {
         if (minecraft.screen instanceof ReceivingLevelScreen) {
             return false;
         }
         BlockPos position = minecraft.player.blockPosition();
-        return minecraft.level.isOutsideBuildHeight(position.getY()) || minecraft.levelRenderer.isChunkCompiled(position);
+        if (minecraft.level.isOutsideBuildHeight(position.getY())) {
+            return true;
+        }
+        if (minecraft.levelRenderer.isChunkCompiled(position)) {
+            return true;
+        }
+        // Sodium/Embeddium may bypass vanilla LevelRenderer#isChunkCompiled; once the destination
+        // chunk has arrived on the client, avoid stalling on a black screen for MAX_COVER_MS.
+        return coveredFor >= CHUNK_COMPILED_FALLBACK_MS
+                && minecraft.level.getChunkSource().hasChunk(position.getX() >> 4, position.getZ() >> 4);
     }
 
     private static void draw(Minecraft minecraft, double time) {

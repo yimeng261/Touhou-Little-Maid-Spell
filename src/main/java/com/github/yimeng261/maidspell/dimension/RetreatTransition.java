@@ -10,9 +10,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -83,17 +87,41 @@ public final class RetreatTransition {
             if (entry.arrived()) {
                 if (expired || !entry.player().isAlive() || entry.player().level() != entry.target()) {
                     cancel(entry);
+                } else {
+                    entry.player().resetFallDistance();
+                    Vec3 motion = entry.player().getDeltaMovement();
+                    if (motion.y < 0.0D) {
+                        entry.player().setDeltaMovement(motion.x, 0.0D, motion.z);
+                    }
                 }
             } else if (expired || !canTravel(entry)) {
                 // Preserve the teleport if the client stops rendering and never confirms the cover frame.
                 transfer(entry);
+            } else {
+                entry.player().resetFallDistance();
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingAttack(LivingAttackEvent event) {
+        if (PENDING.isEmpty() || !(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (PENDING.containsKey(player.getUUID())
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         PENDING.remove(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        PENDING.clear();
     }
 
     @SubscribeEvent

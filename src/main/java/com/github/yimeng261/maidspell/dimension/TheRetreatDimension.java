@@ -253,22 +253,50 @@ public class TheRetreatDimension {
 
     
     /**
-     * 创建安全平台
+     * 创建安全平台：只填补缺失/流体/危险的落脚点并清理非建筑头顶障碍，避免覆盖玩家建筑或方块实体。
      */
     private static BlockPos createSafePlatform(ServerLevel level, BlockPos pos) {
-        // 在目标位置下方创建一个小平台
+        BlockPos safePos = pos;
+        int maxY = level.getMaxBuildHeight() - 2;
+        while (safePos.getY() < maxY
+                && (!canSafelyClearHeadroom(level, safePos) || !canSafelyClearHeadroom(level, safePos.above()))) {
+            safePos = safePos.above();
+        }
+
+        // 仅为缺少稳固支撑（或为危险方块）的落脚格补齐地面，不破坏已有玩家建筑
         for (int x = -1; x <= 1; x++) {
             for (int z = -1; z <= 1; z++) {
-                BlockPos platformPos = pos.offset(x, -1, z);
-                level.setBlock(platformPos, Blocks.STONE.defaultBlockState(), 3);
+                BlockPos platformPos = safePos.offset(x, -1, z);
+                BlockState existing = level.getBlockState(platformPos);
+                boolean needsSupport = isHazardousFloor(existing)
+                        || (!existing.isFaceSturdy(level, platformPos, Direction.UP)
+                                && (existing.canBeReplaced() || !level.getFluidState(platformPos).isEmpty()));
+                if (needsSupport && level.getBlockEntity(platformPos) == null) {
+                    level.setBlock(platformPos, Blocks.STONE.defaultBlockState(), 3);
+                }
             }
         }
-        
-        // 清理上方的方块
-        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-        level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), 3);
-        
-        return pos;
+
+        // 仅清理非方块实体且可破坏的头顶方块
+        if (canSafelyClearHeadroom(level, safePos) && !isOpenForPlayer(level, safePos)) {
+            level.setBlock(safePos, Blocks.AIR.defaultBlockState(), 3);
+        }
+        if (canSafelyClearHeadroom(level, safePos.above()) && !isOpenForPlayer(level, safePos.above())) {
+            level.setBlock(safePos.above(), Blocks.AIR.defaultBlockState(), 3);
+        }
+
+        return safePos;
+    }
+
+    private static boolean canSafelyClearHeadroom(ServerLevel level, BlockPos pos) {
+        if (isOpenForPlayer(level, pos)) {
+            return true;
+        }
+        if (level.getBlockEntity(pos) != null) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        return state.getDestroySpeed(level, pos) >= 0.0F;
     }
 
     /**
