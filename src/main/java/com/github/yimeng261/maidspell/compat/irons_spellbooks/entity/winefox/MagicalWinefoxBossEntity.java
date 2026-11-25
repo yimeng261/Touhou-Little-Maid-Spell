@@ -4749,8 +4749,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         // 这一版新加的「1 级三矢连星卷轴 / 1 级伴星黑洞卷轴」永远进不了老存档。
         // 键名 {@code Offers} 与写入端、以及 ISS 的 IMerchantWizard 都一致。见 WinefoxTrades#rebuildKeepingUses。
         if (tag.contains("Offers", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
-            MerchantOffers savedOffers = new MerchantOffers(tag.getCompound("Offers"));
-            this.offers = WinefoxTrades.rebuildKeepingUses(savedOffers, this.tradingUnlocked);
+            this.offers = WinefoxTrades.rebuildKeepingUses(tag.getCompound("Offers"), this.tradingUnlocked);
             this.offersBuiltForUnlocked = this.tradingUnlocked;
         }
         // 老存档没有这几个键：胜利场次读出 0（常规胜利得补，本来就没数过），誓约一律回到「没开始」。

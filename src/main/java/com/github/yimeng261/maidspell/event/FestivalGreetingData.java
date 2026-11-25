@@ -32,6 +32,9 @@ public class FestivalGreetingData extends SavedData {
         ListTag playerList = tag.getList("Players", Tag.TAG_COMPOUND);
         for (int i = 0; i < playerList.size(); i++) {
             CompoundTag playerTag = playerList.getCompound(i);
+            if (!playerTag.hasUUID("UUID")) {
+                continue;
+            }
             UUID playerUUID = playerTag.getUUID("UUID");
             
             Map<String, Set<Integer>> festivals = new HashMap<>();

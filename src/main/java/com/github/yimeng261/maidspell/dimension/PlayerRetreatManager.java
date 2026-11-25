@@ -49,6 +49,7 @@ public class PlayerRetreatManager {
     private static final ResourceLocation RETREAT_TEMPLATE = new ResourceLocation(MaidSpellMod.MOD_ID, "the_retreat");
     private static final ResourceKey<Level> SHARED_RETREAT_KEY = ResourceKey.create(Registries.DIMENSION, RETREAT_TEMPLATE);
     private static final String PRIVATE_RETREAT_PREFIX = "the_retreat_";
+    private static final long SHARED_CREATION_STALE_TICKS = 600L;
 
     /**
      * Valkyrien Skies 对服务器 tick 的阶段有严格约束：在某些阶段插入 addDimension/setPlayers 会直接崩。
@@ -66,7 +67,7 @@ public class PlayerRetreatManager {
     private record StartPhaseTask(MinecraftServer server, long epoch, Runnable action) {
     }
 
-    private record PendingCreation(MinecraftServer server, long epoch,
+    private record PendingCreation(MinecraftServer server, long epoch, long createdAtTick,
                                    CompletableFuture<ServerLevel> future) {
     }
 
@@ -105,13 +106,19 @@ public class PlayerRetreatManager {
                                                        ResourceKey<Level> dimensionKey,
                                                        CompletableFuture<ServerLevel> expectedFuture,
                                                        String reason) {
+        IllegalStateException timeoutError = new IllegalStateException(
+                reason + ": " + dimensionKey.location());
         PendingCreation pending = PENDING_CREATIONS.get(dimensionKey);
-        if (pending == null || pending.server() != server || pending.future() != expectedFuture
-                || !PENDING_CREATIONS.remove(dimensionKey, pending)) {
-            return false;
+        // 仅在调用方拿到的是独立视图时只中止调用方自身，避免一个调用方超时打断其他并发等待者；
+        // 若底层共享创建任务本身也已严重超时滞留，再清理共享槽位。
+        if (pending != null && pending.server() == server) {
+            boolean callerOwnsShared = pending.future() == expectedFuture;
+            boolean sharedStale = (long) server.getTickCount() - pending.createdAtTick() >= SHARED_CREATION_STALE_TICKS;
+            if ((callerOwnsShared || sharedStale) && PENDING_CREATIONS.remove(dimensionKey, pending)) {
+                pending.future().completeExceptionally(timeoutError);
+            }
         }
-        return expectedFuture.completeExceptionally(new IllegalStateException(
-                reason + ": " + dimensionKey.location()));
+        return expectedFuture.completeExceptionally(timeoutError);
     }
 
     @Nullable
@@ -168,7 +175,7 @@ public class PlayerRetreatManager {
 
         PendingCreation pending = PENDING_CREATIONS.get(dimensionKey);
         if (pending != null && pending.server() == server && pending.epoch() == epoch) {
-            return pending.future();
+            return pending.future().copy();
         }
         if (pending != null && PENDING_CREATIONS.remove(dimensionKey, pending)) {
             pending.future().completeExceptionally(new IllegalStateException(
@@ -176,11 +183,11 @@ public class PlayerRetreatManager {
         }
 
         CompletableFuture<ServerLevel> creationFuture = new CompletableFuture<>();
-        PendingCreation creation = new PendingCreation(server, epoch, creationFuture);
+        PendingCreation creation = new PendingCreation(server, epoch, server.getTickCount(), creationFuture);
         PendingCreation existing = PENDING_CREATIONS.putIfAbsent(dimensionKey, creation);
         if (existing != null) {
             if (existing.server() == server && existing.epoch() == epoch) {
-                return existing.future();
+                return existing.future().copy();
             }
             creationFuture.completeExceptionally(new IllegalStateException(
                     "A stale retreat dimension creation request is still being cleared"));
@@ -193,7 +200,7 @@ public class PlayerRetreatManager {
             creationFuture.completeExceptionally(new IllegalStateException(
                     "Server session ended before retreat dimension creation was queued"));
         }
-        return creationFuture;
+        return creationFuture.copy();
     }
 
     @Nullable
@@ -456,35 +463,62 @@ public class PlayerRetreatManager {
         Set<UUID> referencedPlayers = new HashSet<>();
         File playerDataDir = server.getWorldPath(LevelResource.PLAYER_DATA_DIR).toFile();
         File[] playerFiles = playerDataDir.listFiles((dir, name) -> name.endsWith(".dat"));
-        if (playerFiles == null) {
-            return new PlayerDataRetreatReferences(retreatDimensions, referencedPlayers);
+        if (playerFiles != null) {
+            for (File playerFile : playerFiles) {
+                UUID playerUUID = parsePlayerUuid(playerFile.getName());
+                if (playerUUID == null) {
+                    continue;
+                }
+
+                CompoundTag tag;
+                try {
+                    tag = NbtIo.readCompressed(playerFile);
+                } catch (IOException e) {
+                    MaidSpellMod.LOGGER.warn("Failed to read player data while scanning retreat dimensions: {}", playerFile.getName(), e);
+                    continue;
+                }
+
+                collectRetreatReferenceFromPlayerTag(tag, playerUUID, retreatDimensions, referencedPlayers);
+            }
         }
 
-        for (File playerFile : playerFiles) {
-            UUID playerUUID = parsePlayerUuid(playerFile.getName());
-            if (playerUUID == null) {
-                continue;
-            }
-
-            CompoundTag tag;
+        // 单人/集成服务端房主数据保存在 level.dat -> Data.Player 中，需一并扫描。
+        File levelDatFile = server.getWorldPath(LevelResource.LEVEL_DATA_FILE).toFile();
+        if (levelDatFile.isFile()) {
             try {
-                tag = NbtIo.readCompressed(playerFile);
+                CompoundTag root = NbtIo.readCompressed(levelDatFile);
+                CompoundTag dataTag = root.getCompound("Data");
+                if (dataTag.contains("Player", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                    CompoundTag hostPlayerTag = dataTag.getCompound("Player");
+                    UUID hostUuid = hostPlayerTag.hasUUID("UUID") ? hostPlayerTag.getUUID("UUID") : null;
+                    collectRetreatReferenceFromPlayerTag(hostPlayerTag, hostUuid, retreatDimensions, referencedPlayers);
+                }
             } catch (IOException e) {
-                MaidSpellMod.LOGGER.warn("Failed to read player data while scanning retreat dimensions: {}", playerFile.getName(), e);
-                continue;
+                MaidSpellMod.LOGGER.warn("Failed to read level.dat while scanning host player retreat dimension", e);
             }
-
-            ResourceKey<Level> dimensionKey = parseDimensionKey(tag);
-            if (dimensionKey == null || !TheRetreatDimension.isRetreatDimension(dimensionKey.location())) {
-                continue;
-            }
-
-            referencedPlayers.add(playerUUID);
-            UUID ownerUUID = resolvePlayerDimensionOwner(dimensionKey, playerUUID);
-            retreatDimensions.putIfAbsent(dimensionKey, ownerUUID);
         }
 
         return new PlayerDataRetreatReferences(retreatDimensions, referencedPlayers);
+    }
+
+    private static void collectRetreatReferenceFromPlayerTag(CompoundTag playerTag,
+                                                             @Nullable UUID fallbackPlayerUUID,
+                                                             Map<ResourceKey<Level>, UUID> retreatDimensions,
+                                                             Set<UUID> referencedPlayers) {
+        ResourceKey<Level> dimensionKey = parseDimensionKey(playerTag);
+        if (dimensionKey == null || !TheRetreatDimension.isRetreatDimension(dimensionKey.location())) {
+            return;
+        }
+        UUID resolvedPlayer = fallbackPlayerUUID != null
+            ? fallbackPlayerUUID
+            : (playerTag.hasUUID("UUID") ? playerTag.getUUID("UUID") : null);
+        UUID ownerUUID = resolvePlayerDimensionOwner(dimensionKey, resolvedPlayer);
+        if (resolvedPlayer != null) {
+            referencedPlayers.add(resolvedPlayer);
+        } else if (ownerUUID != null) {
+            referencedPlayers.add(ownerUUID);
+        }
+        retreatDimensions.putIfAbsent(dimensionKey, ownerUUID);
     }
 
     @Nullable

@@ -369,10 +369,17 @@ public class ThreeEnclosuresFieldEntity extends Entity {
         spellLevel = Mth.clamp(tag.getInt("SpellLevel"), 1, 5);
         tickCount = tag.getInt("Age");
         entityData.set(DATA_ANGLE, tag.getFloat("Angle"));
-        entityData.set(DATA_BASE_Y, tag.getFloat("BaseY"));
-        entityData.set(DATA_TOP_Y, tag.getFloat("TopY"));
+        entityData.set(DATA_BASE_Y, readNumericAsFloat(tag, "BaseY"));
+        entityData.set(DATA_TOP_Y, readNumericAsFloat(tag, "TopY"));
         entityData.set(DATA_EXPANDING, tag.getBoolean("Expanding"));
         entityData.set(DATA_RADIUS, currentRadius(tickCount));
+    }
+
+    private static float readNumericAsFloat(CompoundTag tag, String key) {
+        if (tag.contains(key, net.minecraft.nbt.Tag.TAG_DOUBLE)) {
+            return (float) tag.getDouble(key);
+        }
+        return tag.getFloat(key);
     }
 
     @Override
