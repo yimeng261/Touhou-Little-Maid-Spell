@@ -514,6 +514,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
         AbstractSpell spell = data.getCurrentCastingSpell().getSpell();
         clearMaidRecast(data, spell.getSpellId());
+        discardPendingTargetArea(data.getMagicData());
         setCooldown(maid, spell);
 
 
@@ -585,7 +586,8 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
                 targetPosition = Utils.moveToRelativeGroundLevel(maid.level(), targetPosition, 12);
                 magicData.setAdditionalCastData(new StarfallSpell.StarfallCastData(targetPosition));
             } else if (spellId.equals("irons_spellbooks:scorch")) {
-                // Scorch需要目标区域
+                // Scorch 需要目标区域；先清掉尚未消费的旧 TargetedAreaEntity，否则重复调用会留下孤儿实体
+                discardPendingTargetArea(magicData);
                 float radius = 2.5f;
                 TargetedAreaEntity area = TargetedAreaEntity.createTargetAreaEntity(
                     maid.level(), targetPosition, radius, Utils.packRGB(spell.getTargetingColor()));
@@ -597,6 +599,15 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
         // 另见 UtilsMixin
         else {
             magicData.setAdditionalCastData(new TargetEntityCastData(target));
+        }
+    }
+
+    private static void discardPendingTargetArea(MagicData magicData) {
+        if (magicData != null && magicData.getAdditionalCastData() instanceof TargetAreaCastData oldArea) {
+            TargetedAreaEntity entity = oldArea.getCastingEntity();
+            if (entity != null && !entity.isRemoved()) {
+                entity.discard();
+            }
         }
     }
 

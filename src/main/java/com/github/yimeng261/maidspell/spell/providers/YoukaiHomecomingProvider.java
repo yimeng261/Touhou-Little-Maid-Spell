@@ -82,10 +82,11 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
             return;
         }
 
-        // 有一定概率从已有的符卡物品中激活符卡
+        // 有一定概率激活符卡；只有真正激活时才跳过本次扇形弹幕，避免没有可用符卡时白白空过
         if (!data.hasActiveSpellCard() && Math.random() < SPELL_CARD_ACTIVATION_CHANCE) {
-            activateSpellCardFromInventory(maid, data, allDanmakuItems);
-            return;
+            if (activateSpellCardFromInventory(maid, data, allDanmakuItems)) {
+                return;
+            }
         }
 
         if (!data.hasActiveSpellCard()) {
@@ -231,8 +232,9 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
 
     /**
      * 从背包中的符卡物品随机激活一张不在冷却中的符卡
+     * @return 是否成功激活了符卡
      */
-    private void activateSpellCardFromInventory(EntityMaid maid, MaidYHSpellData data, List<ItemStack> allItems) {
+    private boolean activateSpellCardFromInventory(EntityMaid maid, MaidYHSpellData data, List<ItemStack> allItems) {
         List<ItemStack> spellCardItems = new ArrayList<>();
         for (ItemStack item : allItems) {
             if (SpellCardHelper.isSpellCardItem(item)) {
@@ -240,7 +242,7 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
             }
         }
         if (spellCardItems.isEmpty()) {
-            return;
+            return false;
         }
 
         Collections.shuffle(spellCardItems, new Random(maid.getRandom().nextLong()));
@@ -253,8 +255,9 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
             LOGGER.debug("[MaidSpell/YH] activate spell card maid={} tick={} item={} card={} target={}",
                     maid.getId(), maid.tickCount, BuiltInRegistries.ITEM.getKey(selectedItem.getItem()),
                     wrapper.modelId, describeTarget(data.getTarget()));
-            return;
+            return true;
         }
+        return false;
     }
 
     /**

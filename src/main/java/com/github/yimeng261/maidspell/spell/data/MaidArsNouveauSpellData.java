@@ -23,6 +23,7 @@ public class MaidArsNouveauSpellData extends IMaidSpellData {
     private Spell currentSpell = null;
     private ItemStack currentSpellBook = ItemStack.EMPTY;
     private int currentSpellSlot = -1;
+    private String currentCooldownKey = null;
     // === 施法参数 ===
     private static final int CASTING_DURATION = 10; // 新生魔艺法术施法时间（tick）
 
@@ -80,13 +81,14 @@ public class MaidArsNouveauSpellData extends IMaidSpellData {
     }
 
     public void setCurrentSpell(Spell spell) {
-        setCurrentSpell(spell, ItemStack.EMPTY, -1);
+        setCurrentSpell(spell, ItemStack.EMPTY, -1, null);
     }
 
-    public void setCurrentSpell(Spell spell, ItemStack spellBook, int slot) {
+    public void setCurrentSpell(Spell spell, ItemStack spellBook, int slot, String cooldownKey) {
         this.currentSpell = spell;
         this.currentSpellBook = spellBook == null ? ItemStack.EMPTY : spellBook;
         this.currentSpellSlot = slot;
+        this.currentCooldownKey = spell == null ? null : cooldownKey;
     }
 
     public ItemStack getCurrentSpellBook() {
@@ -95,6 +97,13 @@ public class MaidArsNouveauSpellData extends IMaidSpellData {
 
     public int getCurrentSpellSlot() {
         return currentSpellSlot;
+    }
+
+    /**
+     * 当前法术的冷却键；施法成功后才用它登记冷却，施放失败不占冷却
+     */
+    public String getCurrentCooldownKey() {
+        return currentCooldownKey;
     }
 
     // === 施法参数 ===
@@ -120,6 +129,7 @@ public class MaidArsNouveauSpellData extends IMaidSpellData {
         currentSpell = null;
         currentSpellBook = ItemStack.EMPTY;
         currentSpellSlot = -1;
+        currentCooldownKey = null;
     }
 
 

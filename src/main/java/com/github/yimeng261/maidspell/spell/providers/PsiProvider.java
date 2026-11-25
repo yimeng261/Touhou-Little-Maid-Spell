@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.spell.providers;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturnBauble;
 import com.github.yimeng261.maidspell.spell.data.MaidPsiSpellData;
@@ -9,6 +10,8 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.behavior.BehaviorUtils;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -176,58 +179,57 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
             return;
         }
 
-        ItemStack cad = data.getSpellBook();
-        if (!isSpellBook(cad)) {
+        List<CadBulletCandidate> candidates = collectAvailableBullets(maid, data);
+        if (candidates.isEmpty()) {
             return;
         }
 
-        // 获取CAD的可插拔组件
-        ISocketable sockets = PsiCapabilities.socketable(cad);
-        if (sockets == null) {
-            LOGGER.warn("{} abort stage=socket maid={} reason=no_socket_cap cad={}", PSI_LOG_PREFIX, maid.getUUID(), describeStack(cad));
-            return;
+        LivingEntity target = data.getTarget();
+        if (IAuthoritativeHealth.combatAlive(target)) {
+            BehaviorUtils.lookAtEntity(maid, target);
+            updatePreciseOrientation(maid, target);
         }
 
-        // 从弹夹中随机选择一个有效的法术弹
-        ItemStack bullet = getRandomBulletFromMagazine(sockets, maid);
-        if (bullet.isEmpty() || !ISpellAcceptor.hasSpell(bullet)) {
-            return;
-        }
+        CadBulletCandidate selected = candidates.get(maid.getRandom().nextInt(candidates.size()));
+        attemptCastSpell(maid, selected.cad(), selected.bullet());
+    }
 
-        // 尝试施放法术
-        attemptCastSpell(maid, cad, bullet);
+    private record CadBulletCandidate(ItemStack cad, ItemStack bullet) {
     }
 
     /**
-     * 从CAD的弹夹中随机选择一个有效的法术弹
+     * 遍历女仆持有的全部 CAD，收集有效且不在冷却中的法术弹
      */
-    private ItemStack getRandomBulletFromMagazine(ISocketable sockets, EntityMaid maid) {
-        if (sockets == null) {
-            return ItemStack.EMPTY;
-        }
-
-        List<ItemStack> validBullets = new ArrayList<>();
-
-        // 遍历所有弹夹槽位，收集有效的法术弹
-        // 从0开始遍历到最后一个槽位
-        for (int i = 0; i <= sockets.getLastSlot(); i++) {
-            if (sockets.isSocketSlotAvailable(i)) {
+    private List<CadBulletCandidate> collectAvailableBullets(EntityMaid maid, MaidPsiSpellData data) {
+        List<CadBulletCandidate> candidates = new ArrayList<>();
+        for (ItemStack cad : data.getSpellBooks()) {
+            if (!isSpellBook(cad)) {
+                continue;
+            }
+            ISocketable sockets = PsiCapabilities.socketable(cad);
+            if (sockets == null) {
+                LOGGER.debug("{} skip cad without socket cap maid={} cad={}", PSI_LOG_PREFIX, maid.getUUID(), describeStack(cad));
+                continue;
+            }
+            for (int i = 0; i <= sockets.getLastSlot(); i++) {
+                if (!sockets.isSocketSlotAvailable(i)) {
+                    continue;
+                }
                 ItemStack bullet = sockets.getBulletInSocket(i);
-                boolean hasSpell = !bullet.isEmpty() && ISpellAcceptor.hasSpell(bullet);
-                if (hasSpell) {
-                    validBullets.add(bullet);
+                if (bullet.isEmpty() || !ISpellAcceptor.hasSpell(bullet)) {
+                    continue;
+                }
+                try {
+                    Spell spell = ISpellAcceptor.acceptor(bullet).getSpell();
+                    if (spell != null && !data.isSpellOnCooldown(getSpellId(spell))) {
+                        candidates.add(new CadBulletCandidate(cad, bullet));
+                    }
+                } catch (Exception ignored) {
+                    // 跳过损坏的法术弹，继续检查其余槽位
                 }
             }
         }
-
-        // 如果没有有效的法术弹，返回空物品栈
-        if (validBullets.isEmpty()) {
-            return ItemStack.EMPTY;
-        }
-
-        // 随机选择一个法术弹
-        int randomIndex = maid.getRandom().nextInt(validBullets.size());
-        return validBullets.get(randomIndex);
+        return candidates;
     }
 
     /**
@@ -341,7 +343,10 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      * 消耗越高，冷却时间越长
      */
     private int calculateCooldownFromCost(int cost) {
-        return (cost / 300) * 20;
+        if (cost <= 0) {
+            return 0;
+        }
+        return Math.max(10, (int) Math.ceil((cost / 300.0D) * 20.0D));
     }
 
     /**

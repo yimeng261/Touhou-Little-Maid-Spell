@@ -224,9 +224,18 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
 
         // 即时法术特殊处理（只有非蓄力法术才可能是即时的）
         if (castDuration <= 0 && !(spell instanceof IChargingSpell)) {
-            executeInstantSpell(maid, spell);
-            setCooldown(maid, spell);
-            resetCastingState(maid, data);
+            try {
+                executeInstantSpell(maid, spell);
+                SpringBloomReturnBauble.onSpellCast(
+                        maid,
+                        "goety",
+                        getSpellId(spell),
+                        data.getTarget()
+                );
+                setCooldown(maid, spell);
+            } finally {
+                resetCastingState(maid, data);
+            }
             return;
         }
 
@@ -242,7 +251,12 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
 
         // 通用逻辑
         initiateCastingState(maid, spell, castDuration);
-        startSpellExecution(maid, spell);
+        try {
+            startSpellExecution(maid, spell);
+        } catch (RuntimeException e) {
+            resetCastingState(maid, data);
+            throw e;
+        }
     }
 
 
