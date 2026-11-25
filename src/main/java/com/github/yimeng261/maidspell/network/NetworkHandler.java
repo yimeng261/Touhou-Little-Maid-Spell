@@ -109,7 +109,7 @@ public class NetworkHandler {
     }
 
     public static void handleWinefoxProgress(WinefoxProgressMessage packet, IPayloadContext context) {
-        WinefoxProgressClientCache.update(packet.wins(), packet.soloWin());
+        WinefoxProgressClientCache.update(packet.wins(), packet.soloWin(), packet.vowSealed());
     }
 
     public static void handleRetreatTransition(RetreatTransitionMessage packet, IPayloadContext context) {

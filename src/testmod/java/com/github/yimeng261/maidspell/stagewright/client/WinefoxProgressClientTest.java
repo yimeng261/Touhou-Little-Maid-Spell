@@ -26,14 +26,14 @@ import java.util.List;
 
 /**
  * 归星的工具提示按客户端缓存的誓约进度显示：进度未同步时不加行；已同步时第一行是灰色进度，
- * 两场常规胜利后追加紫色的下一步提示；其他物品不受影响。
+ * 两场常规胜利后追加紫色的下一步提示；已缔约时改为金色的已缔结誓约提示；其他物品不受影响。
  */
 @DisplayName("归星的誓约进度工具提示")
 @Scene("tlms.integrated")
 class WinefoxProgressClientTest {
     private static final String PREFIX = "item.touhou_little_maid_spell.returning_star.";
 
-    @DisplayName("归星工具提示随客户端缓存的誓约进度变化：未同步不加行，已同步显示进度与下一步提示，其他物品不受影响")
+    @DisplayName("归星工具提示随客户端缓存的誓约进度变化：未同步不加行，已同步显示进度与下一步提示，已缔约改为显示已缔结誓约，其他物品不受影响")
     @Test
     @Requires(Requires.Capability.CLIENT)
     void tooltipFollowsCache(Game game, @Plot.Size(32) @Plot.Centered Plot plot, Player player, TestReporter reporter) {
@@ -43,21 +43,24 @@ class WinefoxProgressClientTest {
             boolean known = WinefoxProgressClientCache.isKnown();
             int wins = WinefoxProgressClientCache.getWins();
             boolean solo = WinefoxProgressClientCache.hasSoloWin();
+            boolean sealed = WinefoxProgressClientCache.hasSealedVow();
             ItemStack star = new ItemStack(MaidSpellItems.RETURNING_STAR.get());
             List<String> lines = new ArrayList<>();
             try {
                 WinefoxProgressClientCache.clear();
                 lines.add("未同步 " + tooltipKeys(star));
-                WinefoxProgressClientCache.update(1, false);
+                WinefoxProgressClientCache.update(1, false, false);
                 lines.add("1 场 " + tooltipKeys(star));
-                WinefoxProgressClientCache.update(2, false);
+                WinefoxProgressClientCache.update(2, false, false);
                 lines.add("2 场 " + tooltipKeys(star));
-                WinefoxProgressClientCache.update(2, true);
+                WinefoxProgressClientCache.update(2, true, false);
                 lines.add("2 场加专属胜利 " + tooltipKeys(star));
+                WinefoxProgressClientCache.update(2, true, true);
+                lines.add("已缔约 " + tooltipKeys(star));
                 lines.add("其他物品 " + tooltipKeys(new ItemStack(net.minecraft.world.item.Items.STICK)));
             } finally {
                 if (known) {
-                    WinefoxProgressClientCache.update(wins, solo);
+                    WinefoxProgressClientCache.update(wins, solo, sealed);
                 } else {
                     WinefoxProgressClientCache.clear();
                 }
@@ -69,6 +72,7 @@ class WinefoxProgressClientTest {
                 "1 场 [" + PREFIX + "progress]",
                 "2 场 [" + PREFIX + "progress, " + PREFIX + "awaiting_dance]",
                 "2 场加专属胜利 [" + PREFIX + "progress, " + PREFIX + "ready]",
+                "已缔约 [" + PREFIX + "progress, entity.touhou_little_maid_spell.stellar_witch.vow_already_bound]",
                 "其他物品 []"));
     }
 

@@ -33,6 +33,7 @@ public final class WinefoxProgressSyncEvents {
     public static void sync(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new WinefoxProgressMessage(
             WinefoxChallengeProgress.getWins(player.server, player.getUUID()),
-            WinefoxChallengeProgress.hasSoloWin(player.server, player.getUUID())));
+            WinefoxChallengeProgress.hasSoloWin(player.server, player.getUUID()),
+            WinefoxChallengeProgress.hasSealedVow(player.server, player.getUUID())));
     }
 }
