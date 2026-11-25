@@ -44,10 +44,10 @@ public class AbstractMaidContainerMixin {
             return;
         }
         if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ENDER_POCKET)) {
-            boolean isValid = maid.isOwnedBy(playerIn) && !maid.isSleeping() && maid.isAlive();
-            if (isValid && playerIn instanceof ServerPlayer serverPlayer
-                    && maid.level() != serverPlayer.level()) {
-                isValid = EnderPocketService.isRemoteSessionActive(serverPlayer, maid);
+            boolean isValid = maid.isOwnedBy(playerIn) && !maid.isSleeping() && maid.isAlive()
+                    && playerIn.isAlive() && !playerIn.isSpectator();
+            if (isValid && playerIn instanceof ServerPlayer serverPlayer) {
+                isValid = EnderPocketService.isRemoteAccessValid(serverPlayer, maid);
             }
             cir.setReturnValue(isValid);
         }
@@ -59,6 +59,9 @@ public class AbstractMaidContainerMixin {
             return;
         }
         MaidMovementHelper.stopAllMovement(maid);
+        if (playerIn instanceof ServerPlayer serverPlayer) {
+            EnderPocketService.scheduleSessionClose(serverPlayer, maid);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.item.bauble.enderPocket;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.TabIndex;
 import com.github.yimeng261.maidspell.Global;
+import com.github.yimeng261.maidspell.dimension.RetreatTransition;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.network.NetworkHandler;
 import com.github.yimeng261.maidspell.network.message.EnderPocketMaidSnapshotMessage;
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -31,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 public class EnderPocketService {
     private static final long PREPARE_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final long SESSION_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(10);
+    private static final long CLOSE_GRACE_NANOS = TimeUnit.SECONDS.toNanos(3);
+    public static final double LOCAL_INTERACTION_DISTANCE_SQR = 64.0D;
     private static final Map<UUID, RemoteSession> REMOTE_SESSIONS = new ConcurrentHashMap<>();
 
     /**
@@ -88,10 +92,18 @@ public class EnderPocketService {
         return enderPocketMaids;
     }
     
+    public static boolean canUseRemoteInteraction(@Nullable ServerPlayer player) {
+        return player != null && player.isAlive() && !player.isDeadOrDying()
+                && !player.isRemoved() && !player.isSpectator();
+    }
+
     /**
      * 打开女仆背包
      */
     public static boolean openMaidInventory(ServerPlayer player, UUID maidUuid) {
+        if (!canUseRemoteInteraction(player)) {
+            return false;
+        }
         EntityMaid maid = getOwnedEnderPocketMaid(player, maidUuid);
         if (maid == null || maid.isSleeping()) {
             Global.LOGGER.warn("[MaidSpell] Rejected Ender Pocket open player={} maid={}: target is unavailable",
@@ -117,7 +129,7 @@ public class EnderPocketService {
     }
 
     public static boolean completeRemoteOpen(@Nullable ServerPlayer player, UUID sessionId) {
-        if (player == null || sessionId == null) {
+        if (!canUseRemoteInteraction(player) || sessionId == null) {
             return false;
         }
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
@@ -144,6 +156,12 @@ public class EnderPocketService {
 
     @Nullable
     public static EntityMaid resolveRemoteMaid(ServerPlayer player, int entityId) {
+        if (!canUseRemoteInteraction(player)) {
+            if (player != null) {
+                REMOTE_SESSIONS.remove(player.getUUID());
+            }
+            return null;
+        }
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
         long now = System.nanoTime();
         if (session == null || !session.active || session.entityId != entityId || session.isExpired(now)) {
@@ -167,32 +185,52 @@ public class EnderPocketService {
     }
 
     @Nullable
-    public static Entity resolvePacketEntity(Level lookupLevel, int entityId) {
+    public static Entity resolvePacketEntity(@Nullable NetworkEvent.Context context, Level lookupLevel, int entityId) {
+        return resolvePacketEntity(context == null ? null : context.getSender(), lookupLevel, entityId);
+    }
+
+    @Nullable
+    public static Entity resolvePacketEntity(@Nullable ServerPlayer sender, Level lookupLevel, int entityId) {
         Entity local = lookupLevel.getEntity(entityId);
-        if (local instanceof EntityMaid || !(lookupLevel instanceof ServerLevel serverLevel)) {
+        if (local instanceof EntityMaid || sender == null || !(lookupLevel instanceof ServerLevel)
+                || sender.level() != lookupLevel) {
             return local;
         }
 
-        MinecraftServer server = serverLevel.getServer();
-        for (RemoteSession session : REMOTE_SESSIONS.values()) {
-            if (!session.active || session.server != server || session.entityId != entityId) {
-                continue;
-            }
-            ServerPlayer player = server.getPlayerList().getPlayer(session.playerId);
-            if (player == null || player.level() != lookupLevel) {
-                continue;
-            }
-            EntityMaid maid = resolveRemoteMaid(player, entityId);
-            if (maid != null) {
-                return maid;
-            }
-        }
-        return local;
+        EntityMaid remote = resolveRemoteMaid(sender, entityId);
+        return remote != null ? remote : local;
     }
 
     public static boolean isRemoteSessionActive(ServerPlayer player, EntityMaid maid) {
         EntityMaid resolved = resolveRemoteMaid(player, maid.getId());
         return resolved == maid;
+    }
+
+    public static boolean isRemoteAccessValid(ServerPlayer player, EntityMaid maid) {
+        if (!canUseRemoteInteraction(player)) {
+            return false;
+        }
+        if (maid.level() == player.level() && maid.distanceToSqr(player) <= LOCAL_INTERACTION_DISTANCE_SQR) {
+            return true;
+        }
+        return isRemoteSessionActive(player, maid);
+    }
+
+    public static void scheduleSessionClose(ServerPlayer player, @Nullable EntityMaid maid) {
+        if (player == null) {
+            return;
+        }
+        RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
+        if (session == null || !session.active) {
+            return;
+        }
+        if (maid != null && !session.maidId.equals(maid.getUUID())) {
+            return;
+        }
+        long graceDeadline = System.nanoTime() + CLOSE_GRACE_NANOS;
+        if (graceDeadline < session.expiresAtNanos) {
+            session.touch(graceDeadline);
+        }
     }
 
     public static void syncRemoteProxyBeforeMenu(ServerPlayer player, EntityMaid maid) {
@@ -226,6 +264,9 @@ public class EnderPocketService {
 
     /** Teleports the owner beside a maid carrying both required baubles. */
     public static boolean teleportToMaid(ServerPlayer player, UUID maidUuid) {
+        if (!canUseRemoteInteraction(player) || player.isSleeping() || RetreatTransition.isPending(player)) {
+            return false;
+        }
         EntityMaid maid = getOwnedEnderPocketMaid(player, maidUuid);
         if (maid == null || !BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)
                 || !(maid.level() instanceof ServerLevel targetLevel)) {
