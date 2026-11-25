@@ -131,6 +131,44 @@ public final class WinefoxChallengeProgress {
         return true;
     }
 
+    public static boolean hasAnyActiveChallenge() {
+        return !ACTIVE_CHALLENGES.isEmpty();
+    }
+
+    public static boolean hasActiveChallenge(@Nullable UUID playerId, @Nullable ResourceKey<Level> dimension) {
+        if (playerId == null) {
+            return false;
+        }
+        ActiveChallengeRef ref = ACTIVE_CHALLENGES.get(playerId);
+        if (ref == null) {
+            return false;
+        }
+        return ref.dimension() == null || dimension == null || dimension.equals(ref.dimension());
+    }
+
+    @Nullable
+    public static Entity getActiveChallengeBoss(ServerLevel level, @Nullable UUID playerId) {
+        if (level == null || playerId == null) {
+            return null;
+        }
+        ActiveChallengeRef ref = ACTIVE_CHALLENGES.get(playerId);
+        if (ref == null) {
+            return null;
+        }
+        if (ref.dimension() != null && !level.dimension().equals(ref.dimension())) {
+            return null;
+        }
+        if (ref.bossId() == null) {
+            return null;
+        }
+        Entity boss = level.getEntity(ref.bossId());
+        if (boss == null || boss.isRemoved()) {
+            ACTIVE_CHALLENGES.remove(playerId, ref);
+            return null;
+        }
+        return boss;
+    }
+
     public static boolean hasActiveChallenge(Player player) {
         if (player == null || player.level().isClientSide()) {
             return false;
