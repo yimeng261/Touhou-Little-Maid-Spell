@@ -36,6 +36,7 @@ public final class MaidSpellAllyResolver {
     private static final Map<MethodKey, Optional<Method>> METHODS = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Boolean> OWNER_CAPABLE_CACHE = new ConcurrentHashMap<>();
     private static final Optional<Object> WIZARDRY_OBJECT_DATA = loadStaticField(WIZARDRY_SERVICES, "OBJECT_DATA");
+    private static final Optional<Method> WIZARDRY_GET_MINION_DATA = resolveWizardryGetMinionDataMethod();
 
     private MaidSpellAllyResolver() {
     }
@@ -44,15 +45,31 @@ public final class MaidSpellAllyResolver {
         if (first == null || second == null || first == second) {
             return first != null && first == second;
         }
-        if (!couldHaveOwner(first) && !couldHaveOwner(second)) {
-            return false;
-        }
         if (hasExplicitTeamAlliance(first, second)) {
             return true;
         }
+        if (!couldHaveOwner(first) && !couldHaveOwner(second)) {
+            return false;
+        }
 
-        Set<UUID> firstOwners = collectAffinityIds(first);
-        Set<UUID> secondOwners = collectAffinityIds(second);
+        // 零分配快路径：大多数普通生物（即使安装了 Wizardry）无任何归属，先检查首跳归属避免分配 4 个 HashSet。
+        DirectOwner firstDirect = resolveDirectOwner(first);
+        DirectOwner secondDirect = resolveDirectOwner(second);
+        if (firstDirect.isEmpty() && secondDirect.isEmpty()) {
+            return false;
+        }
+        if (matchesDirectOwner(firstDirect, second) || matchesDirectOwner(secondDirect, first)) {
+            return true;
+        }
+        if (firstDirect.isEmpty() && secondDirect.owner == null) {
+            return false;
+        }
+        if (secondDirect.isEmpty() && firstDirect.owner == null) {
+            return false;
+        }
+
+        Set<UUID> firstOwners = collectAffinityIds(first, firstDirect);
+        Set<UUID> secondOwners = collectAffinityIds(second, secondDirect);
         if (firstOwners.isEmpty() || secondOwners.isEmpty()) {
             return false;
         }
@@ -78,8 +95,13 @@ public final class MaidSpellAllyResolver {
         if (causing instanceof Player || direct instanceof Player) {
             return false;
         }
-        return areFriendly(target, causing)
-                || areFriendly(target, direct)
+        if (causing != null && areFriendly(target, causing)) {
+            return true;
+        }
+        if (direct == null || direct == causing) {
+            return false;
+        }
+        return areFriendly(target, direct)
                 || resolveResponsibleEntity(direct).map(owner -> areFriendly(target, owner)).orElse(false);
     }
 
@@ -149,27 +171,35 @@ public final class MaidSpellAllyResolver {
 
     public static Set<UUID> collectAffinityIds(@Nullable Entity entity) {
         Set<UUID> ids = new HashSet<>();
-        collectAffinityIds(entity, ids, new HashSet<>(), 0);
+        collectAffinityIds(entity, null, ids, new HashSet<>(), 0);
         return ids;
     }
 
-    private static void collectAffinityIds(@Nullable Entity entity, Set<UUID> ids, Set<UUID> visited, int depth) {
+    private static Set<UUID> collectAffinityIds(Entity entity, DirectOwner precomputedDirect) {
+        Set<UUID> ids = new HashSet<>();
+        collectAffinityIds(entity, precomputedDirect, ids, new HashSet<>(), 0);
+        return ids;
+    }
+
+    private static void collectAffinityIds(@Nullable Entity entity, @Nullable DirectOwner precomputedDirect,
+                                           Set<UUID> ids, Set<UUID> visited, int depth) {
         if (entity == null || depth > OWNER_TRACE_LIMIT || !visited.add(entity.getUUID())) {
             return;
         }
         ids.add(entity.getUUID());
 
-        Entity owner = getDirectOwner(entity);
-        if (owner != null) {
-            collectAffinityIds(owner, ids, visited, depth + 1);
+        DirectOwner direct = precomputedDirect != null ? precomputedDirect : resolveDirectOwner(entity);
+        if (direct.owner != null) {
+            collectAffinityIds(direct.owner, null, ids, visited, depth + 1);
         }
 
-        UUID ownerId = getDirectOwnerId(entity);
-        if (ownerId != null) {
-            ids.add(ownerId);
-            Entity resolved = findEntity(entity, ownerId);
-            if (resolved != null) {
-                collectAffinityIds(resolved, ids, visited, depth + 1);
+        if (direct.ownerId != null) {
+            ids.add(direct.ownerId);
+            if (direct.owner == null || !direct.ownerId.equals(direct.owner.getUUID())) {
+                Entity resolved = findEntity(entity, direct.ownerId);
+                if (resolved != null) {
+                    collectAffinityIds(resolved, null, ids, visited, depth + 1);
+                }
             }
         }
 
@@ -177,60 +207,85 @@ public final class MaidSpellAllyResolver {
             UUID maidOwnerId = maid.getOwnerUUID();
             if (maidOwnerId != null) {
                 ids.add(maidOwnerId);
-                collectAffinityIds(maid.getOwner(), ids, visited, depth + 1);
+                collectAffinityIds(maid.getOwner(), null, ids, visited, depth + 1);
             }
         }
+    }
+
+    private static boolean matchesDirectOwner(DirectOwner direct, Entity other) {
+        return direct.owner == other || (direct.ownerId != null && direct.ownerId.equals(other.getUUID()));
+    }
+
+    private static DirectOwner resolveDirectOwner(Entity entity) {
+        if (entity instanceof Player) {
+            return DirectOwner.EMPTY;
+        }
+        if (entity instanceof EntityMaid maid) {
+            Entity owner = maid.getOwner();
+            UUID ownerId = maid.getOwnerUUID();
+            if (owner == null && ownerId == null) {
+                return DirectOwner.EMPTY;
+            }
+            return new DirectOwner(owner, ownerId);
+        }
+        if (isOptionalInstance(entity, IRONS_MAGIC_SUMMON)) {
+            Entity owner = invokeOptionalEntity(entity, IRONS_MAGIC_SUMMON, "getSummoner");
+            return owner == null ? DirectOwner.EMPTY : new DirectOwner(owner, owner.getUUID());
+        }
+        if (isOptionalInstance(entity, GOETY_OWNED)) {
+            Entity owner = invokeOptionalEntity(entity, GOETY_OWNED, "getTrueOwner");
+            if (owner == null) {
+                owner = invokeOptionalEntity(entity, GOETY_OWNED, "getMasterOwner");
+            }
+            UUID ownerId = owner != null ? owner.getUUID() : invokeOptionalUuid(entity, GOETY_OWNED, "getOwnerId");
+            return (owner == null && ownerId == null) ? DirectOwner.EMPTY : new DirectOwner(owner, ownerId);
+        }
+        if (isOptionalInstance(entity, ARS_SUMMON)) {
+            Entity owner = invokeOptionalEntity(entity, ARS_SUMMON, "getOwnerAlt");
+            UUID ownerId = invokeOptionalUuid(entity, ARS_SUMMON, "getOwnerUUID");
+            if (owner == null && ownerId != null) {
+                owner = findEntity(entity, ownerId);
+            }
+            return (owner == null && ownerId == null) ? DirectOwner.EMPTY : new DirectOwner(owner, ownerId);
+        }
+        if (entity instanceof OwnableEntity ownable) {
+            // OwnableEntity 必须在 Mob 之前检查，避免所有继承 Mob 的狼/猫/鹦鹉等驯服生物被 Mob 分支遮蔽。
+            Entity owner = ownable.getOwner();
+            UUID ownerId = ownable.getOwnerUUID();
+            if (owner != null || ownerId != null) {
+                return new DirectOwner(owner, ownerId != null ? ownerId : owner.getUUID());
+            }
+        }
+        if (isOptionalInstance(entity, SLASHBLADE_SHOOTABLE)) {
+            Entity owner = invokeOptionalEntity(entity, SLASHBLADE_SHOOTABLE, "getShooter");
+            return owner == null ? DirectOwner.EMPTY : new DirectOwner(owner, owner.getUUID());
+        }
+        if (entity instanceof Mob mob) {
+            return getWizardryMinionDirectOwner(mob);
+        }
+        if (entity instanceof Projectile projectile) {
+            Entity owner = projectile.getOwner();
+            return owner == null ? DirectOwner.EMPTY : new DirectOwner(owner, owner.getUUID());
+        }
+        return DirectOwner.EMPTY;
     }
 
     @Nullable
     private static Entity getDirectOwner(Entity entity) {
-        if (entity instanceof Player) {
-            return null;
-        } else if (isOptionalInstance(entity, IRONS_MAGIC_SUMMON)) {
-            return invokeOptionalEntity(entity, IRONS_MAGIC_SUMMON, "getSummoner");
-        } else if (isOptionalInstance(entity, GOETY_OWNED)) {
-            Entity owner = invokeOptionalEntity(entity, GOETY_OWNED, "getTrueOwner");
-            return owner != null ? owner : invokeOptionalEntity(entity, GOETY_OWNED, "getMasterOwner");
-        } else if (isOptionalInstance(entity, ARS_SUMMON)) {
-            Entity owner = invokeOptionalEntity(entity, ARS_SUMMON, "getOwnerAlt");
-            if (owner != null) {
-                return owner;
-            }
-            return findEntity(entity, invokeOptionalUuid(entity, ARS_SUMMON, "getOwnerUUID"));
-        } else if (entity instanceof OwnableEntity ownable) {
-            return ownable.getOwner();
-        } else if (isOptionalInstance(entity, SLASHBLADE_SHOOTABLE)) {
-            return invokeOptionalEntity(entity, SLASHBLADE_SHOOTABLE, "getShooter");
-        } else if (entity instanceof Mob mob) {
-            return getWizardryMinionOwner(mob);
-        } else if (entity instanceof Projectile projectile) {
-            return projectile.getOwner();
-        }
-        return null;
+        return resolveDirectOwner(entity).owner;
     }
 
     @Nullable
     private static UUID getDirectOwnerId(Entity entity) {
-        if (entity instanceof EntityMaid maid) {
-            return maid.getOwnerUUID();
-        } else if (isOptionalInstance(entity, ARS_SUMMON)) {
-            return invokeOptionalUuid(entity, ARS_SUMMON, "getOwnerUUID");
-        } else if (isOptionalInstance(entity, GOETY_OWNED)) {
-            return invokeOptionalUuid(entity, GOETY_OWNED, "getOwnerId");
-        } else if (entity instanceof Player) {
-            return null;
-        } else if (entity instanceof Mob mob) {
-            UUID ownerId = getWizardryMinionOwnerId(mob);
-            if (ownerId != null) {
-                return ownerId;
-            }
-        } else if (entity instanceof OwnableEntity ownable) {
-            return ownable.getOwnerUUID();
-        } else if (entity instanceof Projectile projectile) {
-            Entity owner = projectile.getOwner();
-            return owner != null ? owner.getUUID() : null;
+        return resolveDirectOwner(entity).ownerId;
+    }
+
+    private record DirectOwner(@Nullable Entity owner, @Nullable UUID ownerId) {
+        private static final DirectOwner EMPTY = new DirectOwner(null, null);
+
+        private boolean isEmpty() {
+            return owner == null && ownerId == null;
         }
-        return null;
     }
 
     private static boolean isOptionalInstance(Entity entity, String className) {
@@ -256,30 +311,37 @@ public final class MaidSpellAllyResolver {
         }
     }
 
-    @Nullable
-    private static Entity getWizardryMinionOwner(Mob mob) {
-        Object data = getWizardryMinionData(mob);
-        if (data == null || !invokeBoolean(data, "isSummoned")) {
-            return null;
+    private static Optional<Method> resolveWizardryGetMinionDataMethod() {
+        if (WIZARDRY_OBJECT_DATA.isEmpty()) {
+            return Optional.empty();
         }
-        Object owner = invokeNoArg(data, "getOwner");
-        return owner instanceof Entity entity ? entity : findEntity(mob, invokeUuid(data, "getOwnerUUID"));
+        return findMethod(new MethodKey(WIZARDRY_OBJECT_DATA.get().getClass(), "getMinionData", null, Mob.class));
     }
 
-    @Nullable
-    private static UUID getWizardryMinionOwnerId(Mob mob) {
+    private static DirectOwner getWizardryMinionDirectOwner(Mob mob) {
         Object data = getWizardryMinionData(mob);
         if (data == null || !invokeBoolean(data, "isSummoned")) {
-            return null;
+            return DirectOwner.EMPTY;
         }
-        return invokeUuid(data, "getOwnerUUID");
+        Object rawOwner = invokeNoArg(data, "getOwner");
+        UUID ownerId = invokeUuid(data, "getOwnerUUID");
+        Entity owner = rawOwner instanceof Entity entity ? entity : findEntity(mob, ownerId);
+        if (owner == null && ownerId == null) {
+            return DirectOwner.EMPTY;
+        }
+        return new DirectOwner(owner, ownerId != null ? ownerId : owner.getUUID());
     }
 
     @Nullable
     private static Object getWizardryMinionData(Mob mob) {
-        return WIZARDRY_OBJECT_DATA
-                .map(objectData -> invokeNoArg(objectData, "getMinionData", Mob.class, mob))
-                .orElse(null);
+        if (WIZARDRY_OBJECT_DATA.isEmpty() || WIZARDRY_GET_MINION_DATA.isEmpty()) {
+            return null;
+        }
+        try {
+            return WIZARDRY_GET_MINION_DATA.get().invoke(WIZARDRY_OBJECT_DATA.get(), mob);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return null;
+        }
     }
 
     @Nullable
