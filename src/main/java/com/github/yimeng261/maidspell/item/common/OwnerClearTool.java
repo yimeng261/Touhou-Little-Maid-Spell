@@ -1,8 +1,11 @@
 package com.github.yimeng261.maidspell.item.common;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.Global;
+import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketBauble;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -59,9 +62,16 @@ public class OwnerClearTool extends Item {
         LivingEntity owner = maid.getOwner();
         String ownerName = owner != null ? owner.getName().getString() : "Unknown";
         
+        // 先从原主人注册表解绑，避免 ownerMaidRegistry 永久残留强引用
+        Global.updateMaidInfo(maid, false);
+
         // 清除主人
         maid.setTame(false);
         maid.setOwnerUUID(null);
+        Global.updateMaidInfo(maid, true);
+        if (owner instanceof ServerPlayer oldOwner) {
+            EnderPocketBauble.pushEnderPocketDataToClient(oldOwner);
+        }
         
         // 重置女仆状态
         maid.getNavigation().stop();

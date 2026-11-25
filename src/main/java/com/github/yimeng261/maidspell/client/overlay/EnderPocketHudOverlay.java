@@ -35,6 +35,11 @@ public final class EnderPocketHudOverlay implements IGuiOverlay {
         PREVIEW_MAIDS.keySet().removeIf(id -> infos.stream().noneMatch(info -> info.maidUUID().equals(id)));
     }
 
+    public static void clear() {
+        PREVIEW_MAIDS.clear();
+        maidInfos = List.of();
+    }
+
     @Override
     public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int screenWidth, int screenHeight) {
         Minecraft mc = Minecraft.getInstance();

@@ -46,6 +46,7 @@ import org.slf4j.Logger;
 import com.github.yimeng261.maidspell.compat.curios.DreamCrystalCurios;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -55,7 +56,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     // ========== 范围强化追踪 ==========
-    private static final Map<UUID, BoostedMaidState> BOOSTED_MAIDS = new HashMap<>();
+    private static final Map<UUID, BoostedMaidState> BOOSTED_MAIDS = new ConcurrentHashMap<>();
     private static final PriorityQueue<ScheduledExpiry> BOOSTED_MAID_EXPIRIES =
         new PriorityQueue<>(Comparator.comparingLong(ScheduledExpiry::expiry));
 
@@ -73,7 +74,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     private static List<MobEffect> CACHED_BENEFICIAL_EFFECTS = null;
 
     // ========== 加速梦云水晶查找 ==========
-    private static final Map<UUID, ItemStack> HAS_DREAM_CRYSTAL = new HashMap<>();
+    private static final Map<UUID, ItemStack> HAS_DREAM_CRYSTAL = new ConcurrentHashMap<>();
 
     /**
      * 获取缓存的正面效果列表（延迟初始化）
@@ -335,8 +336,8 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     @Override
     public void onPutOn(EntityMaid maid, ItemStack baubleItem) {
-        HAS_DREAM_CRYSTAL.put(maid.getUUID(), baubleItem);
         if (maid.level().isClientSide()) return;
+        HAS_DREAM_CRYSTAL.put(maid.getUUID(), baubleItem);
 
         applyCuriosSlot(maid);
         // 触发"万法皆通"进度
@@ -345,8 +346,17 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     @Override
     public void onTakeOff(EntityMaid maid, ItemStack baubleItem) {
+        if (maid.level().isClientSide()) return;
         HAS_DREAM_CRYSTAL.remove(maid.getUUID(), baubleItem);
         removeWearerEffects(maid);
+    }
+
+    public static void cleanupMaid(UUID maidId) {
+        if (maidId == null) {
+            return;
+        }
+        HAS_DREAM_CRYSTAL.remove(maidId);
+        BOOSTED_MAIDS.remove(maidId);
     }
 
     public void removeWearerEffects(LivingEntity maid) {

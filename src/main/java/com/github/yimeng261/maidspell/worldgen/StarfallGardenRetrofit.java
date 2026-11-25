@@ -26,6 +26,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -70,6 +71,13 @@ public final class StarfallGardenRetrofit {
     /** 此时主世界尚未创建，只重置内存状态。 */
     @SubscribeEvent
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        StarfallGardenData.resetSession();
+        PASS_SCHEDULED.set(false);
+        pendingPlacement = null;
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
         StarfallGardenData.resetSession();
         PASS_SCHEDULED.set(false);
         pendingPlacement = null;

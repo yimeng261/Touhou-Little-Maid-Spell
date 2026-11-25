@@ -64,4 +64,14 @@ public final class ClientMaidRemovalGuard {
     }
 
     public static boolean isOnClientThread() { return Minecraft.getInstance().isSameThread(); }
+
+    public static synchronized void clear() {
+        TRACKED.clear();
+    }
+
+    public static synchronized void clearLevel(ClientLevel level) {
+        if (level != null) {
+            TRACKED.remove(level);
+        }
+    }
 }

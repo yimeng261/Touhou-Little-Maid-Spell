@@ -9,6 +9,7 @@ import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.compat.touhou_little_maid.MaidOriginData;
 import com.github.yimeng261.maidspell.compat.touhou_little_maid.HiddenRetreatMaidRegistry;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import com.github.yimeng261.maidspell.spell.providers.PsiProvider;
 import com.github.yimeng261.maidspell.spell.manager.AllianceManager;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
@@ -16,14 +17,17 @@ import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import com.github.yimeng261.maidspell.dimension.PlayerRetreatManager;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
+import com.github.yimeng261.maidspell.item.bauble.dreamCatCrystal.DreamCatCrystalBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketService;
 import com.github.yimeng261.maidspell.item.bauble.silverCercis.SilverCercisBauble;
 import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
+import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturnBauble;
 import com.github.yimeng261.maidspell.item.bauble.woundRimeBlade.WoundRimeBladeBauble;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.block.entity.SuppressionStoneBlockEntity;
 import com.github.yimeng261.maidspell.utils.ChunkLoadingManager;
+import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
 import com.github.yimeng261.maidspell.utils.MaidReviveEffectCleanup;
@@ -44,6 +48,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
@@ -677,12 +682,18 @@ public class MaidSpellEventHandler {
     }
 
     @SubscribeEvent
+    public static void onAddReloadListeners(AddReloadListenerEvent event) {
+        StellarWitchStarterMaid.clearCache();
+    }
+
+    @SubscribeEvent
     public static void onServerStart(ServerAboutToStartEvent event) {
         EnderPocketService.clearRemoteSessions(event.getServer());
         clearBaubleRuntimeState();
-        Global.activeMaids.clear();
-        Global.ownerMaidRegistry.clear();
+        Global.clearMaidRegistries();
         MaidHardRemovalProtection.clear();
+        FriendlyDamageHealthGuard.clear();
+        StellarWitchStarterMaid.clearCache();
         SpellBookManager.clearAll();
     }
 
@@ -695,6 +706,10 @@ public class MaidSpellEventHandler {
     public static void onServerStopped(ServerStoppedEvent event) {
         EnderPocketService.clearRemoteSessions(event.getServer());
         clearBaubleRuntimeState();
+        Global.clearMaidRegistries();
+        MaidHardRemovalProtection.clear();
+        FriendlyDamageHealthGuard.clear();
+        StellarWitchStarterMaid.clearCache();
         SpellBookManager.clearAll();
         // 静态区域表跨存档存活会把上一个世界的压制区带到下一个世界去。
         MaidSuppressionZone.clear();
@@ -704,12 +719,16 @@ public class MaidSpellEventHandler {
         SoulBookBauble.cleanupMaid(maidId);
         WoundRimeBladeBauble.cleanupMaid(maidId);
         SilverCercisBauble.cleanupMaid(maidId);
+        DreamCatCrystalBauble.cleanupMaid(maidId);
+        SpringBloomReturnBauble.cleanupMaid(maidId);
+        DreamCrystalMaidEvents.cleanupMaid(maidId);
     }
 
     private static void clearBaubleRuntimeState() {
         SoulBookBauble.clearSession();
         WoundRimeBladeBauble.clearSession();
         SilverCercisBauble.clearSession();
+        SpringBloomReturnBauble.clearSession();
     }
 
     @SubscribeEvent

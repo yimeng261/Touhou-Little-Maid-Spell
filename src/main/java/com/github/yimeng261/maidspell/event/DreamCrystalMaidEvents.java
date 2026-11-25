@@ -118,8 +118,24 @@ public class DreamCrystalMaidEvents {
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            MinecraftServer server = event.getServer();
             TrueDamageUtil.processQueuedTrueDamage();
-            DreamCatCrystalBauble.processScheduledEffects(event.getServer());
+            DreamCatCrystalBauble.processScheduledEffects(server);
+            if (!MAID_ATTACKED_BOSSES.isEmpty() && server.getTickCount() % 1200 == 0) {
+                long currentTime = globalGameTime(server);
+                MAID_ATTACKED_BOSSES.entrySet().removeIf(entry -> {
+                    Map<UUID, Long> bosses = entry.getValue();
+                    bosses.entrySet().removeIf(bossEntry ->
+                            PortableTimerMath.saturatingSubtract(currentTime, bossEntry.getValue()) >= BOSS_AGGRO_TIMEOUT);
+                    return bosses.isEmpty();
+                });
+            }
+        }
+    }
+
+    public static void cleanupMaid(UUID maidUUID) {
+        if (maidUUID != null) {
+            MAID_ATTACKED_BOSSES.remove(maidUUID);
         }
     }
 

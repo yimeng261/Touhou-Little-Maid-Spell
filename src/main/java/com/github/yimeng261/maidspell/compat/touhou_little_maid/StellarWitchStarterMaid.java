@@ -104,4 +104,10 @@ public final class StellarWitchStarterMaid {
     public static boolean templateAvailable() {
         return template() != null;
     }
+
+    /** 停服或数据包重载时失效模板缓存，防止跨存档串用或永久停留在失败态。 */
+    public static synchronized void clearCache() {
+        cached = null;
+        loadFailed = false;
+    }
 }

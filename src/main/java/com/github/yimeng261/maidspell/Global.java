@@ -52,6 +52,7 @@ public class Global {
     // 外层 Map: 玩家UUID -> 女仆Map
     // 内层 Map: 女仆UUID -> 女仆实体
     public static final Map<UUID, Map<UUID, EntityMaid>> ownerMaidRegistry = new ConcurrentHashMap<>();
+    private static final Map<UUID, UUID> maidOwnerIndex = new ConcurrentHashMap<>();
     public static final Set<EntityMaid> activeMaids = ConcurrentHashMap.newKeySet();
 
 
@@ -224,20 +225,41 @@ public class Global {
     }
 
     public static void updateMaidInfo(EntityMaid maid, Boolean add) {
+        UUID maidUUID = maid.getUUID();
         UUID ownerUUID = maid.getOwnerUUID();
-        if(add){
+        if (Boolean.TRUE.equals(add)) {
             activeMaids.add(maid);
-            if(ownerUUID != null){
-                getOrCreatePlayerMaidMap(ownerUUID).put(maid.getUUID(),maid);
+            UUID previousOwner = ownerUUID != null
+                    ? maidOwnerIndex.put(maidUUID, ownerUUID)
+                    : maidOwnerIndex.remove(maidUUID);
+            if (previousOwner != null && !previousOwner.equals(ownerUUID)) {
+                removeFromOwnerRegistry(previousOwner, maidUUID);
             }
-        }else{
+            if (ownerUUID != null) {
+                getOrCreatePlayerMaidMap(ownerUUID).put(maidUUID, maid);
+            }
+        } else {
             activeMaids.remove(maid);
-            if(ownerUUID != null){
-                ownerMaidRegistry.computeIfPresent(ownerUUID, (ignored, maids) -> {
-                    maids.remove(maid.getUUID());
-                    return maids.isEmpty() ? null : maids;
-                });
+            UUID indexedOwner = maidOwnerIndex.remove(maidUUID);
+            if (indexedOwner != null) {
+                removeFromOwnerRegistry(indexedOwner, maidUUID);
+            }
+            if (ownerUUID != null && !ownerUUID.equals(indexedOwner)) {
+                removeFromOwnerRegistry(ownerUUID, maidUUID);
             }
         }
+    }
+
+    public static void clearMaidRegistries() {
+        activeMaids.clear();
+        ownerMaidRegistry.clear();
+        maidOwnerIndex.clear();
+    }
+
+    private static void removeFromOwnerRegistry(UUID ownerUUID, UUID maidUUID) {
+        ownerMaidRegistry.computeIfPresent(ownerUUID, (ignored, maids) -> {
+            maids.remove(maidUUID);
+            return maids.isEmpty() ? null : maids;
+        });
     }
 }

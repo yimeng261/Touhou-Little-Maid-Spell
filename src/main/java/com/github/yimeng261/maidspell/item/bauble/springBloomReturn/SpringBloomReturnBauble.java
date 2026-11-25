@@ -53,6 +53,16 @@ public class SpringBloomReturnBauble implements IMaidBauble {
         EQUIPPED_SLOT_CACHE.remove(maid.getUUID());
     }
 
+    public static void cleanupMaid(UUID maidId) {
+        if (maidId != null) {
+            EQUIPPED_SLOT_CACHE.remove(maidId);
+        }
+    }
+
+    public static void clearSession() {
+        EQUIPPED_SLOT_CACHE.clear();
+    }
+
     public static void onSpellCast(EntityMaid maid, String modId, String spellId, LivingEntity target) {
         if (maid == null || maid.level().isClientSide) {
             return;
