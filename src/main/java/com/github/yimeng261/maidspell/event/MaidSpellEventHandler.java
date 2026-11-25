@@ -308,8 +308,9 @@ public class MaidSpellEventHandler {
     }
 
     /**
-     * 监听实体跨维度传送事件
-     * 当女仆跨维度传送时，更新其区块加载状态
+     * 监听实体跨维度传送事件。
+     * 玩家离开归隐之地时清理待恢复位置；女仆跨维度后的区块强加载由锚定核心
+     * 每刻跟随所在区块处理，离开世界时由 onEntityLeaveLevel 释放。
      */
     @SubscribeEvent
     public static void onEntityTravelToDimension(EntityTravelToDimensionEvent event) {
@@ -319,36 +320,6 @@ public class MaidSpellEventHandler {
             MinecraftServer server = player.getServer();
             if (server != null) {
                 RetreatDimensionData.get(server).clearPendingRestore(player.getUUID());
-            }
-        }
-
-        if (event.getEntity() instanceof EntityMaid maid && !maid.level().isClientSide()) {
-            try {
-                AnchoredEntityMaid anchoredEntityMaid = (AnchoredEntityMaid) maid;
-                // 检查女仆是否装备了锚定核心
-                if (anchoredEntityMaid.maidSpell$isAnchored()) {
-
-                    UUID maidId = maid.getUUID();
-                    Global.LOGGER.debug("女仆 {} 跨维度传送，禁用当前维度区块加载", maidId);
-
-                    // 启用新维度的区块加载
-                    MinecraftServer server = maid.getServer();
-                    if (server != null) {
-                        // 重新获取女仆实体（可能在新维度）
-                        Entity newMaid = Objects.requireNonNull(server.getLevel(event.getDimension()))
-                                .getEntity(maidId);
-                        if (newMaid instanceof EntityMaid newMaidEntity) {
-                            AnchoredEntityMaid newAnchoredMaid = (AnchoredEntityMaid) newMaidEntity;
-                            ChunkPos chunkPos = newMaidEntity.chunkPosition();
-                            ServerLevel targetLevel = Objects.requireNonNull(server.getLevel(event.getDimension()));
-                            targetLevel.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
-                            Global.LOGGER.debug("女仆 {} 跨维度传送完成，启用新维度区块加载", maidId);
-                        }
-
-                    }
-                }
-            } catch (Exception e) {
-                Global.LOGGER.error("处理女仆跨维度传送事件时发生错误: {}", e.getMessage(), e);
             }
         }
     }
