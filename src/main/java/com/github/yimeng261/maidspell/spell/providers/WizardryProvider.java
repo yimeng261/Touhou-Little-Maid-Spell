@@ -133,7 +133,7 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidWizardrySpellData data = getData(maid);
+        MaidWizardrySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             return;
         }
@@ -172,7 +172,7 @@ public class WizardryProvider extends ISpellBookProvider<MaidWizardrySpellData, 
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidWizardrySpellData data = getData(maid);
+        MaidWizardrySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             return;
         }

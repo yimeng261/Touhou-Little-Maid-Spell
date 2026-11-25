@@ -113,7 +113,7 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidYHSpellData data = getData(maid);
+        MaidYHSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }
@@ -136,23 +136,12 @@ public class YoukaiHomecomingProvider extends ISpellBookProvider<MaidYHSpellData
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidYHSpellData data = getData(maid);
+        MaidYHSpellData data = getExistingData(maid);
         if (data != null && data.isCasting()) {
             LOGGER.debug("[MaidSpell/YH] stop casting maid={} tick={} activeCard={} target={}",
                     maid.getId(), maid.tickCount, getActiveSpellCardId(data), describeTarget(data.getTarget()));
             data.resetCastingState();
             data.deactivateSpellCard();
-        }
-    }
-    
-    /**
-     * 更新冷却时间
-     */
-    @Override
-    public void updateCooldown(EntityMaid maid) {
-        MaidYHSpellData data = getData(maid);
-        if (data != null) {
-            data.updateCooldowns();
         }
     }
     

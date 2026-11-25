@@ -128,7 +128,7 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidArsNouveauSpellData data = getData(maid);
+        MaidArsNouveauSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             if (data != null && LOGGER.isTraceEnabled()) {
                 LOGGER.trace("[MaidSpell/Ars] Skip continuous cast maid={} casting={} spell={}", maid.getUUID(), data.isCasting(), describeSpell(data.getCurrentSpell()));
@@ -157,7 +157,7 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidArsNouveauSpellData data = getData(maid);
+        MaidArsNouveauSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }

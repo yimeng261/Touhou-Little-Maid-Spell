@@ -107,7 +107,7 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData,ItemSta
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidGoetySpellData data = getData(maid);
+        MaidGoetySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null || !isSpellBook(data.getSpellBook())) {
             return;
         }
@@ -124,13 +124,13 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData,ItemSta
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        if (maid.isUsingItem()) {
-            maid.stopUsingItem();
-        }
-
-        MaidGoetySpellData data = getData(maid);
+        MaidGoetySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             return;
+        }
+
+        if (maid.isUsingItem()) {
+            maid.stopUsingItem();
         }
         
         if (maid.level() instanceof ServerLevel serverLevel) {

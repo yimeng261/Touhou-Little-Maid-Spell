@@ -108,7 +108,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void setTarget(EntityMaid maid, LivingEntity target) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
         logTargetHealthChange(maid, data, target, "setTarget");
         LivingEntity previousTarget = data.getTarget();
         if (previousTarget == null || target == null || previousTarget.getId() != target.getId()) {
@@ -174,7 +177,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
         processPendingDirectSkillHit(maid, data);
         LivingEntity target = data.getTarget();
 
@@ -220,7 +226,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
         boolean wasSlashArt = data.isCasting() && !data.isNormalComboCasting();
 
         if (maid.isUsingItem()) {

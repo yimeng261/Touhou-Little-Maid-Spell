@@ -87,8 +87,13 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
     }
 
     @Override
+    protected void onDataCreated(EntityMaid maid, MaidIronsSpellData data) {
+        data.bindSyncedSpellData(maid);
+    }
+
+    @Override
     public void onMaidJoin(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data != null) {
             data.bindSyncedSpellData(maid);
         }
@@ -148,22 +153,6 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
             });
         } catch (Exception e) {
             LOGGER.error("从女仆 {} 的curios槽位收集法术时出错: {}", maid.getUUID(), e.getMessage());
-        }
-
-        return spells;
-    }
-
-    /**
-     * 从所有可用的法术书中收集法术（背包与 Curios 槽位的法术书均已由 SpellBookManager 统一同步至 data.getSpellBooks()）
-     * @param maid 女仆实体
-     * @return 收集到的所有法术列表
-     */
-    @Override
-    protected List<SpellData> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
-        List<SpellData> spells = new ArrayList<>();
-
-        for (ItemStack spellBook : getData(maid).getSpellBooks()) {
-            spells.addAll(collectSpellFromSingleSpellBook(spellBook, maid));
         }
 
         return spells;
@@ -318,7 +307,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentCastingSpell() == null) {
             return;
         }
@@ -380,7 +369,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentCastingSpell() == null) {
             return;
         }
@@ -391,7 +380,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
     @Override
     public boolean shouldStopWhenTargetInvalid(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         return data == null || !data.hasRecastSession();
     }
 

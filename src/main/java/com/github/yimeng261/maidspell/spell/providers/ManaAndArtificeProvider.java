@@ -103,7 +103,7 @@ public class ManaAndArtificeProvider extends ISpellBookProvider<MaidManaAndArtif
 
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidManaAndArtificeSpellData data = getData(maid);
+        MaidManaAndArtificeSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             return;
         }
@@ -138,7 +138,7 @@ public class ManaAndArtificeProvider extends ISpellBookProvider<MaidManaAndArtif
 
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidManaAndArtificeSpellData data = getData(maid);
+        MaidManaAndArtificeSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }

@@ -189,8 +189,11 @@ public class SpellBookManager {
      * 执行法术
      */
     public void castSpell(EntityMaid maid) {
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
-            provider.castSpell(maid);
+            if (provider.hasData(maidId)) {
+                provider.castSpell(maid);
+            }
         }
     }
     
@@ -257,14 +260,20 @@ public class SpellBookManager {
      * 更新法术冷却：每次一秒
      */
     public void updateCooldown(EntityMaid maid){
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
-            provider.updateCooldown(maid);
+            if (provider.hasData(maidId)) {
+                provider.updateCooldown(maid);
+            }
         }
     }
 
     public void refundCooldowns(EntityMaid maid, double refundRatio) {
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
-            provider.refundCooldowns(maid, refundRatio);
+            if (provider.hasData(maidId)) {
+                provider.refundCooldowns(maid, refundRatio);
+            }
         }
     }
 
@@ -279,8 +288,12 @@ public class SpellBookManager {
             return;
         }
 
-        // 处理持续性施法
+        // 处理持续性施法：跳过从未持有对应法术书（无惰性数据）的 provider
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
+            if (!provider.hasData(maidId)) {
+                continue;
+            }
             LivingEntity providerTarget = provider.getTarget(maid);
             if(providerTarget != null){
                 if (isValidTarget(providerTarget)) {
