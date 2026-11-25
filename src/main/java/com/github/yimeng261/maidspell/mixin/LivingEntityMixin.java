@@ -86,10 +86,10 @@ public abstract class LivingEntityMixin {
             return;
         }
 
-        if(oldHealth <= health){
-            maidspell$handelHpIncrease(entity,health,ci);
-        }else{
-            maidspell$handelHpDecrease(entity,health,ci);
+        if (oldHealth < health) {
+            maidspell$handelHpIncrease(entity, health, ci);
+        } else if (oldHealth > health) {
+            maidspell$handelHpDecrease(entity, health, ci);
         }
         
 
