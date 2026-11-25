@@ -56,6 +56,17 @@ public final class SoulBookHealthProtection {
         }
     }
 
+    public static void clampToMaxHealth(EntityMaid maid) {
+        if (maid == null || maid.level().isClientSide()) {
+            return;
+        }
+        float maxHealth = maid.getMaxHealth();
+        if (Float.isFinite(maxHealth) && maxHealth > 0.0F && maid.getHealth() > maxHealth) {
+            MaidHealthWriteGuard.writeAuthorized(maid, LivingEntityHealthAccessor.maidspell$getHealthAccessor(),
+                    maxHealth, false);
+        }
+    }
+
     public static void runDamageDeath(EntityMaid maid, DamageSource source, Runnable die) {
         if (maid.getHealth() != 0.0F || maid.isRemoved()) return;
         Death previous = DEATH.get();

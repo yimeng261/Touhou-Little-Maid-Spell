@@ -68,6 +68,9 @@ public abstract class LivingEntityMixin {
         LivingEntity entity = (LivingEntity) (Object) this;
         if (entity instanceof EntityMaid maid && SoulBookHealthProtection.isProtected(maid)
                 && (!Float.isFinite(health) || health < maid.getHealth())) {
+            if (MaidDamageProcessor.isMaxHealthClamp(maid, health)) {
+                SoulBookHealthProtection.clampToMaxHealth(maid);
+            }
             ci.cancel();
             return;
         }
@@ -106,6 +109,10 @@ public abstract class LivingEntityMixin {
             if (HairpinBauble.captureRedirectedDamage(player, player.getHealth() - health)) {
                 player.invulnerableTime = 0;
                 ci.cancel();
+                return;
+            }
+
+            if (MaidDamageProcessor.isMaxHealthClamp(player, health)) {
                 return;
             }
 

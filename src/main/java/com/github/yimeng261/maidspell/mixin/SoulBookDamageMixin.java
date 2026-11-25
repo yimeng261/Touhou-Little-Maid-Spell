@@ -1,11 +1,13 @@
 package com.github.yimeng261.maidspell.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.utils.MaidDamageProcessor;
 import com.github.yimeng261.maidspell.utils.SoulBookHealthProtection;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,6 +35,8 @@ public abstract class SoulBookDamageMixin {
                                               DamageSource source) {
         if (target instanceof EntityMaid maid && SoulBookHealthProtection.isProtected(maid)) {
             SoulBookHealthProtection.settleDamage(maid, source, health);
+        } else if (target instanceof EntityMaid || target instanceof ServerPlayer) {
+            MaidDamageProcessor.runAuthorizedHurtHealthWrite(target, health, () -> original.call(target, health));
         } else {
             original.call(target, health);
         }

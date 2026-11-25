@@ -17,6 +17,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -149,6 +151,28 @@ public final class SoulBookHealthGameTest {
         maid.setHealth(before);
         healthEntry(maid).setValue(lastCommittedHealth);
         helper.assertTrue(maid.getHealth() == before, "an interrupted commit must not allow a later direct write");
+        helper.succeed();
+    }
+
+    @GameTest(template = "gametest/empty", templateNamespace = MaidSpellMod.MOD_ID)
+    public static void soulBookAllowsMaxHealthClampAfterBuffRemoval(GameTestHelper helper) {
+        EntityMaid maid = createMaid(helper);
+        var maxHealth = Objects.requireNonNull(maid.getAttribute(Attributes.MAX_HEALTH));
+        var bonusId = java.util.UUID.fromString("6d3b66f2-4a47-4a76-9f6d-b4c57ef73d88");
+        float baseMax = maid.getMaxHealth();
+        maxHealth.addTransientModifier(new AttributeModifier(bonusId, "test max hp", 20.0D,
+                AttributeModifier.Operation.ADDITION));
+        maid.setHealth(maid.getMaxHealth());
+        helper.assertTrue(maid.getHealth() > baseMax, "boosted maid health must exceed base max health");
+
+        maxHealth.removeModifier(bonusId);
+        maid.setHealth(maid.getMaxHealth());
+        helper.assertTrue(maid.getHealth() == maid.getMaxHealth(),
+                "removing a max-health buff must allow clamping health down to the new max");
+
+        maid.setHealth(maid.getMaxHealth() - 1.0F);
+        helper.assertTrue(maid.getHealth() == maid.getMaxHealth(),
+                "non-clamp direct health reduction must still be blocked");
         helper.succeed();
     }
 
