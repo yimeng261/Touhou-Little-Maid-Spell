@@ -35,7 +35,7 @@ public abstract class ChunkGeneratorMixin implements ChunkGeneratorAccessor {
 
     @Unique
     @Nullable
-    private ResourceKey<Level> maidspell$dimensionKey = null;
+    private volatile ResourceKey<Level> maidspell$dimensionKey = null;
 
     @Override
     public void maidspell$setDimensionKey(ResourceKey<Level> dimensionKey) {
@@ -61,7 +61,8 @@ public abstract class ChunkGeneratorMixin implements ChunkGeneratorAccessor {
         SectionPos sectionPos,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        if (!maidspell$isRetreatDimension()) {
+        ResourceKey<Level> dimKey = this.maidspell$dimensionKey;
+        if (!maidspell$isRetreatDimension(dimKey)) {
             return;
         }
 
@@ -76,8 +77,8 @@ public abstract class ChunkGeneratorMixin implements ChunkGeneratorAccessor {
             // 私人模式：阶段1 — 原子性预约 pending 槽位，阻止后续候选区块重复调用 generate()。
             // generate() 成功则 completeGeneration()，失败则 cancelGeneration() 释放槽位以便重试。
             // 共享模式：generate() 内部通过 tryAcquireSearchPermit 信号量保证单次生成，Mixin 放行即可。
-            if (Config.enablePrivateDimensions && maidspell$dimensionKey != null) {
-                if (!RetreatManager.tryBeginGeneration(maidspell$dimensionKey)) {
+            if (Config.enablePrivateDimensions && dimKey != null) {
+                if (!RetreatManager.tryBeginGeneration(dimKey)) {
                     cir.setReturnValue(false);
                     return;
                 }
@@ -90,11 +91,11 @@ public abstract class ChunkGeneratorMixin implements ChunkGeneratorAccessor {
     }
 
     @Unique
-    private boolean maidspell$isRetreatDimension() {
-        if (maidspell$dimensionKey == null) {
+    private static boolean maidspell$isRetreatDimension(@Nullable ResourceKey<Level> dimKey) {
+        if (dimKey == null) {
             return false;
         }
-        ResourceLocation loc = maidspell$dimensionKey.location();
+        ResourceLocation loc = dimKey.location();
         return loc.getNamespace().equals(MaidSpellMod.MOD_ID)
             && loc.getPath().startsWith("the_retreat");
     }

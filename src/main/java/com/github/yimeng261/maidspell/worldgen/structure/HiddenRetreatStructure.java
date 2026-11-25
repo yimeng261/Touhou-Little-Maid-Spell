@@ -203,24 +203,34 @@ public class HiddenRetreatStructure extends Structure {
                     }
                     MaidSpellMod.LOGGER.debug("阶段2 在维度 {} 尝试生成结构，区块 {}", dimKey.location(), pChunkPos);
 
-                    StructureStart result = callSuperGenerate(pRegistryAccess, pChunkGenerator, pBiomeSource, pRandomState,
-                            pStructureTemplateManager, pSeed, pChunkPos, pReferences, pHeightAccessor, pValidBiome);
+                    boolean completed = false;
+                    try {
+                        StructureStart result = callSuperGenerate(pRegistryAccess, pChunkGenerator, pBiomeSource, pRandomState,
+                                pStructureTemplateManager, pSeed, pChunkPos, pReferences, pHeightAccessor, pValidBiome);
 
-                    if (!hasValidBoundingBox(result, pHeightAccessor)) {
-                        // 生成失败或 BoundingBox 溢出：cancelGeneration 释放 pending 槽位，允许下一候选重试
-                        if (result.isValid()) {
-                            MaidSpellMod.LOGGER.warn("BoundingBox 溢出，丢弃结构 - 维度: {}, 区块: {}, box: {}",
-                                    dimKey.location(), pChunkPos, result.getBoundingBox());
+                        if (!hasValidBoundingBox(result, pHeightAccessor)) {
+                            if (result.isValid()) {
+                                MaidSpellMod.LOGGER.warn("BoundingBox 溢出，丢弃结构 - 维度: {}, 区块: {}, box: {}",
+                                        dimKey.location(), pChunkPos, result.getBoundingBox());
+                            }
+                            MaidSpellMod.LOGGER.debug("结构生成失败，释放 pending 槽位 - 维度: {}, 区块: {}", dimKey.location(), pChunkPos);
+                            return StructureStart.INVALID_START;
                         }
-                        RetreatManager.cancelGeneration(dimKey);
-                        MaidSpellMod.LOGGER.debug("结构生成失败，释放 pending 槽位 - 维度: {}, 区块: {}", dimKey.location(), pChunkPos);
-                        return StructureStart.INVALID_START;
-                    }
 
-                    // 生成成功：写入 generatedDimensions，清除 pendingGenerations
-                    RetreatManager.completeGeneration(dimKey);
-                    MaidSpellMod.LOGGER.debug("结构生成成功，完成标记 - 维度: {}, 区块: {}", dimKey.location(), pChunkPos);
-                    return result;
+                        // 生成成功：写入 generatedDimensions，清除 pendingGenerations
+                        RetreatManager.completeGeneration(dimKey);
+                        completed = true;
+                        MaidSpellMod.LOGGER.debug("结构生成成功，完成标记 - 维度: {}, 区块: {}", dimKey.location(), pChunkPos);
+                        return result;
+                    } catch (Exception e) {
+                        MaidSpellMod.LOGGER.warn("私人模式结构生成异常，释放 pending 槽位 - 维度: {}, 区块: {}",
+                                dimKey.location(), pChunkPos, e);
+                        return StructureStart.INVALID_START;
+                    } finally {
+                        if (!completed) {
+                            RetreatManager.cancelGeneration(dimKey);
+                        }
+                    }
                 }
 
                 // 共享模式：CAS 获取搜索许可，保证并发安全

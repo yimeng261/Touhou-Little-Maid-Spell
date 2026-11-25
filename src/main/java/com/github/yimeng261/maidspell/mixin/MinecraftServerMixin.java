@@ -14,6 +14,9 @@ import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -23,8 +26,10 @@ import net.minecraft.server.level.progress.ChunkProgressListener;
 import net.minecraft.util.thread.ReentrantBlockableEventLoop;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.level.storage.WorldData;
@@ -104,14 +109,16 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
                 return false;
             }
             
-            // 使用预定义的LevelStem模板（the_retreat）
+            // 使用预定义的LevelStem模板（the_retreat），为每个动态维度克隆独立 ChunkGenerator，
+            // 避免多个私人维度共享单例导致 ChunkGeneratorAccessor.dimensionKey 互相覆盖。
             ResourceLocation templateKey = new ResourceLocation(MaidSpellMod.MOD_ID, "the_retreat");
             LevelStem templateStem = dimensionRegistry.get(templateKey);
             if (templateStem == null) {
                 MaidSpellMod.LOGGER.error("Template LevelStem not found for: {}", templateKey);
                 return false;
             }
-            
+            LevelStem isolatedStem = maidspell$createIsolatedLevelStem(templateStem, registryAccess);
+
             // 创建 ServerLevel。
             // RetreatLevelData 会为归隐之地提供独立的时间、天气和定时事件，
             // 同时保留 DerivedLevelData 对主世界通用世界设置的委托行为。
@@ -142,7 +149,7 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
                 storageSource,
                 retreatLevelData,
                 key,
-                templateStem,
+                isolatedStem,
                 progressListener,
                 overworld.isDebug(),
                 seed,
@@ -195,6 +202,25 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
             MaidSpellMod.LOGGER.error("Failed to create dimension: {}", key.location(), e);
             return false;
         }
+    }
+
+    private static LevelStem maidspell$createIsolatedLevelStem(LevelStem templateStem, RegistryAccess registryAccess) {
+        ChunkGenerator templateGenerator = templateStem.generator();
+        ChunkGenerator isolatedGenerator = null;
+        if (templateGenerator instanceof NoiseBasedChunkGenerator noiseGen) {
+            isolatedGenerator = new NoiseBasedChunkGenerator(noiseGen.getBiomeSource(), noiseGen.generatorSettings());
+        } else {
+            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registryAccess);
+            isolatedGenerator = ChunkGenerator.CODEC.encodeStart(ops, templateGenerator)
+                    .flatMap(encoded -> ChunkGenerator.CODEC.parse(ops, encoded))
+                    .resultOrPartial(error -> MaidSpellMod.LOGGER.warn(
+                            "Failed to clone template ChunkGenerator {}: {}",
+                            templateGenerator.getClass().getName(), error))
+                    .orElse(null);
+        }
+        return isolatedGenerator != null
+                ? new LevelStem(templateStem.type(), isolatedGenerator)
+                : templateStem;
     }
 
     private static long maidspell$stableDimensionSeed(long worldSeed, ResourceKey<Level> dimensionKey) {
