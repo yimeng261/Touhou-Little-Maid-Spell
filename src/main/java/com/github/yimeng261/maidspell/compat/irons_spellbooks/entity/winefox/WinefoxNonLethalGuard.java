@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.winefox.WinefoxChallengeProgress;
 import com.github.tartaricacid.touhoulittlemaid.api.event.InteractMaidEvent;
+import com.github.tartaricacid.touhoulittlemaid.api.event.MaidTickEvent;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.utils.DamageAbsorption;
 import net.minecraft.server.level.ServerPlayer;
@@ -68,6 +69,15 @@ public final class WinefoxNonLethalGuard {
             && MagicalWinefoxBossEntity.isRetiredMaid(maid)) {
             event.setCancellationResult(InteractionResult.FAIL);
             event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMaidTick(MaidTickEvent event) {
+        EntityMaid maid = event.getMaid();
+        if (!maid.level().isClientSide() && maid.tickCount % 20 == 0
+            && MagicalWinefoxBossEntity.isRetiredMaid(maid)) {
+            MagicalWinefoxBossEntity.healOrphanRetiredMaid(maid);
         }
     }
 
