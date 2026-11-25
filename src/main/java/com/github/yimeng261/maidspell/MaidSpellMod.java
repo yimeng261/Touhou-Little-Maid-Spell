@@ -56,7 +56,6 @@ public class MaidSpellMod {
         var forgeBus = MinecraftForge.EVENT_BUS;
         
         modBus.addListener(this::setup);
-        forgeBus.register(this);
         
         // 手动注册事件处理器，确保事件能被正确监听
         forgeBus.register(MaidSpellEventHandler.class);

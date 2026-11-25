@@ -40,7 +40,7 @@ public class EntityMixin {
         try {
             Entity entity = (Entity) (Object) this;
             if (entity.level().isClientSide() && entity instanceof EntityMaid maid
-                    && com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard.protectsIndex(maid)) {
+                    && com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge.protectsIndex(maid)) {
                 ci.cancel();
                 return;
             }

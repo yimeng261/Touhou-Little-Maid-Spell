@@ -4,7 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.AnchorSectionContents;
 import com.github.yimeng261.maidspell.api.AnchorTickIndex;
 import com.github.yimeng261.maidspell.api.AnchorTrackedIndexEntry;
-import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.world.entity.Entity;
@@ -55,7 +55,7 @@ final class AnchorIndexWriteGuard {
     static boolean protects(Object value) {
         if (value instanceof AnchorTrackedIndexEntry entry) value = entry.maidspell$trackedEntity();
         if (value instanceof EntityMaid maid) {
-            return maid.level().isClientSide() ? ClientMaidRemovalGuard.protectsIndex(maid)
+            return maid.level().isClientSide() ? ClientMaidRemovalBridge.protectsIndex(maid)
                     : MaidHardRemovalProtection.isRegisteredForIndexGuard(maid) && !MaidHardRemovalProtection.isRemovalAuthorized(maid);
         }
         if (value instanceof EntitySection<?> section) {
@@ -101,7 +101,7 @@ final class AnchorIndexWriteGuard {
         // Do not publish external replacements for the world-owned index graph while it has anchors.
         // Vanilla initialization and lifecycle writes are not routed through this call site.
         if (!MaidHardRemovalProtection.hasRegisteredAnchors()
-                && !(net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient() && ClientMaidRemovalGuard.hasProtectedIndexes())) {
+                && !ClientMaidRemovalBridge.hasProtectedIndexes()) {
             if (plainSet) observe(owner, slot, candidate);
             return true;
         }

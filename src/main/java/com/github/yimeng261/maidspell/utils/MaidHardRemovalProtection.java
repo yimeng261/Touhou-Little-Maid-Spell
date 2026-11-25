@@ -109,7 +109,7 @@ public final class MaidHardRemovalProtection {
 
     public static boolean isOnWorldThread(Entity entity) {
         return entity.level() instanceof ServerLevel level ? level.getServer().isSameThread()
-                : entity.level().isClientSide() && com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard.isOnClientThread();
+                : entity.level().isClientSide() && ClientMaidRemovalBridge.isOnClientThread();
     }
 
     public static void forgetRegistration(EntityMaid maid) {

@@ -12,7 +12,6 @@ import com.github.yimeng261.maidspell.utils.TrueDamageUtil;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.common.MinecraftForge;
 
 import org.slf4j.Logger;
 
@@ -26,10 +25,6 @@ public class ChaosBookBauble implements IMaidBauble {
     public static final Logger LOGGER = LogUtils.getLogger();
     private static final ThreadLocal<IdentityHashMap<LivingEntity, Integer>> ACTIVE_CHAOS_DAMAGE =
         ThreadLocal.withInitial(IdentityHashMap::new);
-
-    public ChaosBookBauble() {
-        MinecraftForge.EVENT_BUS.register(this);
-    }
 
     public static void chaosBookProcess(EntityMaid maid, LivingEntity target) {
         // 已排队真伤折回 hurt 时仍带女仆来源，不能再次排队。

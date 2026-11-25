@@ -160,10 +160,6 @@ public class SpellCombatFarTask extends SpellCombatMeleeTask {
             if (maid.isOrderedToSit()) {
                 return;
             }
-            SpellCombatFarTask task = new SpellCombatFarTask();
-            if (!task.hasSpellBook(maid)) {
-                return;
-            }
 
             maid.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).ifPresent((target) -> {
                 if(!SpellCombatMeleeTask.isValidSpellCombatTarget(maid, target)) {

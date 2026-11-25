@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.network.message;
 
-import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -38,9 +38,9 @@ public class MaidClientRemovalGuardMessage {
             if (context.getDirection().getReceptionSide().isClient()) {
                 DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
                     switch (message.action) {
-                        case PROTECT -> ClientMaidRemovalGuard.markProtected(message.entityId, message.uuid);
-                        case UNPROTECT -> ClientMaidRemovalGuard.unmark(message.entityId, message.uuid);
-                        case STOP_TRACKING -> ClientMaidRemovalGuard.allowRemovalNow(message.entityId, message.uuid);
+                        case PROTECT -> ClientMaidRemovalBridge.markProtected(message.entityId, message.uuid);
+                        case UNPROTECT -> ClientMaidRemovalBridge.unmark(message.entityId, message.uuid);
+                        case STOP_TRACKING -> ClientMaidRemovalBridge.allowRemovalNow(message.entityId, message.uuid);
                     }
                 });
             }
