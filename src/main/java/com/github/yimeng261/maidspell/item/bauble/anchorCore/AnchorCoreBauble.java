@@ -196,6 +196,16 @@ public class AnchorCoreBauble implements IMaidBauble {
                 || ACTIVE_TICKETS.contains(new AnchorTicket(dimension, maidId, chunk.toLong(), false));
     }
 
+    /** 锚定核心是否还在该维度挂着票据，含读档恢复后尚未校验的票据；有票据的私人归隐之地不能卸载回收。 */
+    public static boolean hasTicketInDimension(ResourceKey<Level> dimension) {
+        for (AnchorTicket ticket : ACTIVE_TICKETS) {
+            if (ticket.dimension().equals(dimension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * 每 {@value #TICKET_CHECK_INTERVAL_TICKS} tick 校验一遍所有票据，不依赖女仆自己 tick：
      * <ul>

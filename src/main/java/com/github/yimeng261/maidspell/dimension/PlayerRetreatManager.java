@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.dimension;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.dimension.accessor.MinecraftServerAccessor;
+import com.github.yimeng261.maidspell.item.bauble.anchorCore.AnchorCoreBauble;
 import com.github.yimeng261.maidspell.player.ChunkLoadingData;
 import com.github.yimeng261.maidspell.player.OfflinePlayerDataScan;
 import net.minecraft.resources.ResourceKey;
@@ -20,6 +21,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -42,6 +44,8 @@ public class PlayerRetreatManager {
 
     private static final ResourceLocation RETREAT_TEMPLATE = ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, "the_retreat");
     private static final ResourceKey<Level> SHARED_RETREAT_KEY = TheRetreatDimension.getSharedRetreatDimension();
+    private static final int IDLE_UNLOAD_CHECK_INTERVAL_TICKS = 20 * 30;
+    private static final long PRIVATE_DIMENSION_IDLE_UNLOAD_TICKS = 20L * 60L * 5L;
 
     /**
      * Valkyrien Skies 对服务器 tick 的阶段有严格约束：在某些阶段插入 addDimension/setPlayers 会直接崩。
@@ -50,6 +54,8 @@ public class PlayerRetreatManager {
      */
     private static final ConcurrentLinkedQueue<StartPhaseTask> START_PHASE_TASKS = new ConcurrentLinkedQueue<>();
     private static final ConcurrentHashMap<ResourceKey<Level>, PendingCreation> PENDING_CREATIONS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ResourceKey<Level>, Long> PRIVATE_IDLE_SINCE_TICK =
             new ConcurrentHashMap<>();
     private static final AtomicLong SESSION_EPOCH = new AtomicLong();
     private static volatile MinecraftServer activeServer;
@@ -184,6 +190,7 @@ public class PlayerRetreatManager {
                     && cached.getServer() == server
                     && cached.dimension().equals(dimensionKey)
                     && server.getLevel(dimensionKey) == cached) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
                 cachePlayerDimension(dimensionKey, cached, ownerUUID);
                 if (updateAccessTime) {
                     touchPlayerDimension(server, ownerUUID);
@@ -194,6 +201,7 @@ public class PlayerRetreatManager {
 
         ServerLevel existingLevel = server.getLevel(dimensionKey);
         if (existingLevel != null) {
+            PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
             cachePlayerDimension(dimensionKey, existingLevel, ownerUUID);
             if (updateAccessTime) {
                 touchPlayerDimension(server, ownerUUID);
@@ -254,6 +262,7 @@ public class PlayerRetreatManager {
 
             UUID ownerUUID = resolvePlayerDimensionOwner(dimensionKey, playerUUID);
             cachePlayerDimension(dimensionKey, newLevel, ownerUUID);
+            PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
             registerPlayerDimension(server, ownerUUID);
             logCreationSuccess(ownerUUID);
             creationFuture.complete(newLevel);
@@ -393,6 +402,7 @@ public class PlayerRetreatManager {
         acceptingRequests = false;
         SESSION_EPOCH.incrementAndGet();
         START_PHASE_TASKS.clear();
+        PRIVATE_IDLE_SINCE_TICK.clear();
         PENDING_CREATIONS.forEach((dimensionKey, creation) -> creation.future().completeExceptionally(
                 new IllegalStateException(reason + ": " + dimensionKey.location())));
         PENDING_CREATIONS.clear();
@@ -534,6 +544,47 @@ public class PlayerRetreatManager {
                 MaidSpellMod.LOGGER.error("Error while running start-phase task", e);
             }
         }
+
+        // 在 START 阶段定期回收长时间空闲（无玩家、无锚定女仆、无进行中搜索）的私人归隐维度
+        if (server.getTickCount() > 0 && server.getTickCount() % IDLE_UNLOAD_CHECK_INTERVAL_TICKS == 0) {
+            reclaimIdlePrivateDimensions(server);
+        }
+    }
+
+    private static void reclaimIdlePrivateDimensions(MinecraftServer server) {
+        long currentTick = server.getTickCount();
+        for (ResourceKey<Level> dimensionKey : new ArrayList<>(server.levelKeys())) {
+            if (!TheRetreatDimension.isPrivateRetreatDimension(dimensionKey.location())) {
+                continue;
+            }
+            if (PENDING_CREATIONS.containsKey(dimensionKey)) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+            ServerLevel level = server.getLevel(dimensionKey);
+            if (level == null) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+
+            boolean busy = !level.players().isEmpty()
+                    || AnchorCoreBauble.hasTicketInDimension(dimensionKey)
+                    || RetreatManager.hasActiveWorkInDimension(dimensionKey);
+            if (busy) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+
+            long idleSince = PRIVATE_IDLE_SINCE_TICK.computeIfAbsent(dimensionKey, ignored -> currentTick);
+            if (currentTick - idleSince >= PRIVATE_DIMENSION_IDLE_UNLOAD_TICKS) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                MaidSpellMod.LOGGER.info(
+                        "Reclaiming idle private retreat dimension {} after {} idle ticks",
+                        dimensionKey.location(), currentTick - idleSince);
+                ((MinecraftServerAccessor) server).maidspell$removeWorld(dimensionKey);
+            }
+        }
+        PRIVATE_IDLE_SINCE_TICK.keySet().removeIf(key -> server.getLevel(key) == null);
     }
 
     // ========== 服务器事件 ==========

@@ -109,27 +109,36 @@ public class MaidSpellEventHandler {
             event.setCanceled(true);
             return;
         }
-        if (entity instanceof EntityMaid maid && !event.getLevel().isClientSide()) {
-            // 区块加载时这个事件可能不在服务端主线程上触发，效果补回交给主线程做。
-            maid.getServer().execute(() -> MaidOriginData.maintainPresetEffects(maid));
-
-            if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
-                maid.getServer().execute(() -> {
-                    if (maid.isAddedToLevel()) MaidHardRemovalProtection.rememberIfProtected(maid);
-                    // 跨维度传送可能落在无人加载的区块，女仆不 tick 锚定核心就接不了手，先挂临时票据
-                    if (!maid.isRemoved() && maid.level() instanceof ServerLevel level
-                            && !level.isPositionEntityTicking(maid.blockPosition())) {
-                        ChunkPos chunkPos = maid.chunkPosition();
-                        level.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
-                    }
-                });
+        if (entity instanceof EntityMaid maid && event.getLevel() instanceof ServerLevel serverLevel) {
+            MinecraftServer server = serverLevel.getServer();
+            if (server == null) {
+                return;
             }
+            // 区块加载时这个事件可能不在服务端主线程上触发；属性、法术管理器和区块加载的改动都交给主线程做
+            server.execute(() -> {
+                if (maid.isRemoved() || maid.level() != serverLevel) {
+                    return;
+                }
+                MaidOriginData.maintainPresetEffects(maid);
 
-            SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
-            manager.onMaidJoin(maid);
+                if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
+                    if (maid.isAddedToLevel()) {
+                        MaidHardRemovalProtection.rememberIfProtected(maid);
+                    }
+                    // 跨维度传送可能落在无人加载的区块，女仆不 tick 锚定核心就接不了手，先挂临时票据
+                    if (!serverLevel.isPositionEntityTicking(maid.blockPosition())) {
+                        ChunkPos chunkPos = maid.chunkPosition();
+                        serverLevel.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
+                    }
+                }
 
-            Global.updateMaidInfo(maid,true);
-            addStepHeightToMaid(maid);
+                SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
+                manager.onMaidJoin(maid);
+
+                Global.updateMaidInfo(maid, true);
+
+                addStepHeightToMaid(maid);
+            });
         }
     }
 

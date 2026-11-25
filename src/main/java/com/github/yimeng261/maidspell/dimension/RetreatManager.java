@@ -161,6 +161,15 @@ public class RetreatManager {
     public static void unregisterDimension(ResourceKey<Level> key) {
         generatedDimensions.remove(key);
 
+        for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
+            if (isSearchInDimension(entry.getKey(), key)) {
+                StructureSearchWorker worker = entry.getValue();
+                if (ongoingSearches.remove(entry.getKey(), worker) && worker != null) {
+                    worker.cancel();
+                }
+            }
+        }
+
         structureCache.keySet().removeIf(cacheKey -> cacheKey.dimension().equals(key));
         playerRetreats.entrySet().removeIf(entry -> entry.getValue().dimension().equals(key));
 
@@ -171,6 +180,28 @@ public class RetreatManager {
         String dimPrefix = key.location() + "@";
         HiddenRetreatStructure.cleanupProcessedStructures(dimPrefix);
         MaidSpellMod.LOGGER.debug("Unregistered dimension: {}", key.location());
+    }
+
+    /**
+     * 指定归隐之地是否还有进行中的结构搜索。
+     * 搜到结构后挂的区块票据 60 秒自动到期，短于空闲卸载的等待时间，不单独计入。
+     */
+    public static boolean hasActiveWorkInDimension(ResourceKey<Level> key) {
+        if (key == null) {
+            return false;
+        }
+        for (String searchKey : ongoingSearches.keySet()) {
+            if (isSearchInDimension(searchKey, key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 搜索 key 见 {@link #makeSearchKey}：私人模式就是维度 ID，共享模式是「维度 ID:玩家 UUID」。 */
+    private static boolean isSearchInDimension(String searchKey, ResourceKey<Level> key) {
+        String dimId = key.location().toString();
+        return searchKey.equals(dimId) || searchKey.startsWith(dimId + ":");
     }
 
     // ========== 搜索信号量 ==========
