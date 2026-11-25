@@ -14,6 +14,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.DensityFunction;
@@ -378,22 +379,54 @@ public class TheRetreatDimension {
     }
 
     /**
-     * 创建安全平台
+     * 创建安全平台：只填补缺失/纯流体/危险的落脚点，并优先向上寻找连续两格开放或可替换空间，
+     * 避免破坏玩家建筑、含水建筑方块或方块实体。
      */
     private static BlockPos createSafePlatform(ServerLevel level, BlockPos pos) {
-        // 在目标位置下方创建一个小平台
+        BlockPos safePos = pos;
+        int maxY = level.getMaxBuildHeight();
+        while (safePos.getY() < maxY
+                && (!canSafelyClearHeadroom(level, safePos) || !canSafelyClearHeadroom(level, safePos.above()))) {
+            safePos = safePos.above();
+        }
+
+        // 仅为缺少稳固支撑（或为危险方块）的落脚格补齐地面，不破坏已有玩家建筑与含水方块
         for (int x = -1; x <= 1; x++) {
             for (int z = -1; z <= 1; z++) {
-                BlockPos platformPos = pos.offset(x, -1, z);
-                level.setBlock(platformPos, Blocks.STONE.defaultBlockState(), 3);
+                BlockPos platformPos = safePos.offset(x, -1, z);
+                BlockState existing = level.getBlockState(platformPos);
+                boolean needsSupport = isHazardousFloor(existing)
+                        || (!existing.isFaceSturdy(level, platformPos, Direction.UP)
+                                && isReplaceableOrLiquid(existing));
+                if (needsSupport && level.getBlockEntity(platformPos) == null) {
+                    level.setBlock(platformPos, Blocks.STONE.defaultBlockState(), 3);
+                }
             }
         }
 
-        // 清理上方的方块
-        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-        level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), 3);
+        // 仅清理非方块实体且可替换/纯流体类的头顶障碍，不破坏实心建筑方块
+        if (canSafelyClearHeadroom(level, safePos) && !isOpenForPlayer(level, safePos)) {
+            level.setBlock(safePos, Blocks.AIR.defaultBlockState(), 3);
+        }
+        if (canSafelyClearHeadroom(level, safePos.above()) && !isOpenForPlayer(level, safePos.above())) {
+            level.setBlock(safePos.above(), Blocks.AIR.defaultBlockState(), 3);
+        }
 
-        return pos;
+        return safePos;
+    }
+
+    private static boolean canSafelyClearHeadroom(ServerLevel level, BlockPos pos) {
+        if (isOpenForPlayer(level, pos)) {
+            return true;
+        }
+        if (level.getBlockEntity(pos) != null) {
+            return false;
+        }
+        return isReplaceableOrLiquid(level.getBlockState(pos));
+    }
+
+    private static boolean isReplaceableOrLiquid(BlockState state) {
+        return state.canBeReplaced() || state.getBlock() instanceof LiquidBlock;
     }
 
     /**
