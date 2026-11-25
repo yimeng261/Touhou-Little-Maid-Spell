@@ -10,9 +10,9 @@ import com.github.yimeng261.maidspell.network.message.MaidClientRemovalGuardMess
 import com.github.yimeng261.maidspell.network.message.MaidEntityRestoreMessage;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Map;
 import java.util.UUID;
@@ -219,17 +219,12 @@ public final class MaidHardRemovalProtection {
     }
 
     public static void allowClientRemoval(EntityMaid maid) {
-        if (!(maid.level() instanceof ServerLevel level)) {
+        if (!(maid.level() instanceof ServerLevel)) {
             return;
         }
 
-        double range = clientRestoreRange(maid);
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(maid) <= range * range) {
-                player.connection.send(new MaidClientRemovalGuardMessage(
-                        maid.getId(), maid.getUUID(), MaidClientRemovalGuardMessage.Action.STOP_TRACKING));
-            }
-        }
+        PacketDistributor.sendToPlayersTrackingEntity(maid, new MaidClientRemovalGuardMessage(
+                maid.getId(), maid.getUUID(), MaidClientRemovalGuardMessage.Action.STOP_TRACKING));
     }
 
     private static boolean isProtectedMaid(EntityMaid maid) {
@@ -252,7 +247,7 @@ public final class MaidHardRemovalProtection {
     }
 
     private static void syncClientEntityRestore(EntityMaid maid) {
-        if (!(maid.level() instanceof ServerLevel level)) {
+        if (!(maid.level() instanceof ServerLevel)) {
             return;
         }
 
@@ -263,16 +258,7 @@ public final class MaidHardRemovalProtection {
             Global.LOGGER.warn("[MaidSpell] Failed to serialize maid {} for client restore", maid.getUUID(), e);
             return;
         }
-        double restoreRange = clientRestoreRange(maid);
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(maid) <= restoreRange * restoreRange) {
-                player.connection.send(message);
-            }
-        }
-    }
-
-    private static double clientRestoreRange(EntityMaid maid) {
-        return Math.max(128.0D, maid.getType().clientTrackingRange() * 16.0D + 16.0D);
+        PacketDistributor.sendToPlayersTrackingEntity(maid, message);
     }
 
     private static void syncPendingClientRestores(MinecraftServer server) {

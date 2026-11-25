@@ -84,7 +84,7 @@ public final class FriendlyDamageHealthGuard {
             return;
         }
 
-        GuardEntry entry = activeEntry(target.getUUID(), target.level().getGameTime());
+        GuardEntry entry = activeEntry(target.getUUID(), currentServerTick(target.level()));
         if (entry == null) {
             return;
         }
@@ -120,7 +120,7 @@ public final class FriendlyDamageHealthGuard {
                 || target.level().isClientSide() || source == null) {
             return false;
         }
-        GuardEntry entry = activeEntry(target.getUUID(), target.level().getGameTime());
+        GuardEntry entry = activeEntry(target.getUUID(), currentServerTick(target.level()));
         if (entry == null) {
             return false;
         }
@@ -141,7 +141,7 @@ public final class FriendlyDamageHealthGuard {
             return false;
         }
 
-        long now = target.level().getGameTime();
+        long now = currentServerTick(target.level());
         GuardEntry entry = activeEntry(target.getUUID(), now);
         if (entry == null) {
             return false;
@@ -163,17 +163,16 @@ public final class FriendlyDamageHealthGuard {
             RESTORE_DEPTH.remove();
             return;
         }
+        long now = server.getTickCount();
         for (Map.Entry<UUID, GuardEntry> mapEntry : new ArrayList<>(ACTIVE.entrySet())) {
             GuardEntry entry = mapEntry.getValue();
             ServerLevel level = server.getLevel(entry.dimension);
             Entity entity = level == null ? null : level.getEntity(entry.targetId);
-            // 条目按目标所在维度的时钟盖戳，过期也要按同一个时钟判断，归隐之地的时钟与主世界独立
-            long now = level == null ? server.overworld().getGameTime() : level.getGameTime();
 
             if (entity instanceof LivingEntity target) {
                 restoreIfNeeded(target);
             }
-            if (entity == null || entity.isRemoved() || now > entry.expiresAtGameTime) {
+            if (entity == null || entity.isRemoved() || now > entry.expiresAtServerTick) {
                 ACTIVE.remove(mapEntry.getKey(), entry);
             }
         }
@@ -183,13 +182,13 @@ public final class FriendlyDamageHealthGuard {
     }
 
     private static void record(LivingEntity target, DamageSource source, boolean duplicate) {
-        long now = target.level().getGameTime();
+        long now = currentServerTick(target.level());
         GuardEntry entry = ACTIVE.computeIfAbsent(target.getUUID(),
                 id -> new GuardEntry(id, target.level().dimension()));
         entry.dimension = target.level().dimension();
         entry.healthFloor = Math.max(entry.healthFloor, target.getHealth());
         entry.absorptionFloor = Math.max(entry.absorptionFloor, target.getAbsorptionAmount());
-        entry.expiresAtGameTime = Math.max(entry.expiresAtGameTime, now + WINDOW_TICKS);
+        entry.expiresAtServerTick = Math.max(entry.expiresAtServerTick, now + WINDOW_TICKS);
         entry.causingEntityId = entityId(source.getEntity());
         entry.directEntityId = entityId(source.getDirectEntity());
         if (!duplicate) {
@@ -197,12 +196,16 @@ public final class FriendlyDamageHealthGuard {
         }
     }
 
+    private static long currentServerTick(Level level) {
+        return level instanceof ServerLevel serverLevel ? serverLevel.getServer().getTickCount() : 0L;
+    }
+
     private static GuardEntry activeEntry(UUID targetId, long now) {
         GuardEntry entry = ACTIVE.get(targetId);
         if (entry == null) {
             return null;
         }
-        if (now > entry.expiresAtGameTime) {
+        if (now > entry.expiresAtServerTick) {
             ACTIVE.remove(targetId, entry);
             return null;
         }
@@ -232,7 +235,7 @@ public final class FriendlyDamageHealthGuard {
         private ResourceKey<Level> dimension;
         private float healthFloor;
         private float absorptionFloor;
-        private long expiresAtGameTime;
+        private long expiresAtServerTick;
         private UUID causingEntityId;
         private UUID directEntityId;
         private int hitCount;
