@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -253,31 +254,32 @@ public class TheRetreatDimension {
 
     
     /**
-     * 创建安全平台：只填补缺失/流体/危险的落脚点并清理非建筑头顶障碍，避免覆盖玩家建筑或方块实体。
+     * 创建安全平台：只填补缺失/纯流体/危险的落脚点，并优先向上寻找连续两格开放或可替换空间，
+     * 避免破坏玩家建筑、含水建筑方块或方块实体。
      */
     private static BlockPos createSafePlatform(ServerLevel level, BlockPos pos) {
         BlockPos safePos = pos;
-        int maxY = level.getMaxBuildHeight() - 2;
+        int maxY = level.getMaxBuildHeight();
         while (safePos.getY() < maxY
                 && (!canSafelyClearHeadroom(level, safePos) || !canSafelyClearHeadroom(level, safePos.above()))) {
             safePos = safePos.above();
         }
 
-        // 仅为缺少稳固支撑（或为危险方块）的落脚格补齐地面，不破坏已有玩家建筑
+        // 仅为缺少稳固支撑（或为危险方块）的落脚格补齐地面，不破坏已有玩家建筑与含水方块
         for (int x = -1; x <= 1; x++) {
             for (int z = -1; z <= 1; z++) {
                 BlockPos platformPos = safePos.offset(x, -1, z);
                 BlockState existing = level.getBlockState(platformPos);
                 boolean needsSupport = isHazardousFloor(existing)
                         || (!existing.isFaceSturdy(level, platformPos, Direction.UP)
-                                && (existing.canBeReplaced() || !level.getFluidState(platformPos).isEmpty()));
+                                && isReplaceableOrLiquid(existing));
                 if (needsSupport && level.getBlockEntity(platformPos) == null) {
                     level.setBlock(platformPos, Blocks.STONE.defaultBlockState(), 3);
                 }
             }
         }
 
-        // 仅清理非方块实体且可破坏的头顶方块
+        // 仅清理非方块实体且可替换/纯流体类的头顶障碍，不破坏实心建筑方块
         if (canSafelyClearHeadroom(level, safePos) && !isOpenForPlayer(level, safePos)) {
             level.setBlock(safePos, Blocks.AIR.defaultBlockState(), 3);
         }
@@ -295,8 +297,11 @@ public class TheRetreatDimension {
         if (level.getBlockEntity(pos) != null) {
             return false;
         }
-        BlockState state = level.getBlockState(pos);
-        return state.getDestroySpeed(level, pos) >= 0.0F;
+        return isReplaceableOrLiquid(level.getBlockState(pos));
+    }
+
+    private static boolean isReplaceableOrLiquid(BlockState state) {
+        return state.canBeReplaced() || state.getBlock() instanceof LiquidBlock;
     }
 
     /**
