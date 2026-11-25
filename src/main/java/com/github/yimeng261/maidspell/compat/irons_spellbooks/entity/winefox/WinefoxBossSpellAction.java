@@ -40,8 +40,6 @@ public enum WinefoxBossSpellAction {
      */
     COMPANION_BLACK_HOLE,
     SPELLBREAKING_ECHO,
-    /** 三垣连星：以目标为中心收缩的三棱柱场地。 */
-    THREE_ENCLOSURES,
     /** 七星引路：固定北斗星阵，七次落击后由斗柄完成必中收束。 */
     SEVEN_STAR_GUIDANCE,
     PALM_BLACK_HOLE;

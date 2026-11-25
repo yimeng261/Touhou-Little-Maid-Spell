@@ -12,7 +12,6 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.Seven
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCloudEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCometEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StarShadowStrikeEntity;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ThreeEnclosuresFieldEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.WinefoxSwordProjectileEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SwordArrayEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmBlackHoleEntity;
@@ -148,18 +147,6 @@ public final class IronsSpellbooksCompatEntities {
                             .clientTrackingRange(64)
                             .updateInterval(1)
                             .build("spellbreaking_echo"));
-
-    public static final RegistryObject<EntityType<ThreeEnclosuresFieldEntity>> THREE_ENCLOSURES =
-            ENTITY_TYPES.register("three_enclosures",
-                    () -> EntityType.Builder.<ThreeEnclosuresFieldEntity>of(
-                                    ThreeEnclosuresFieldEntity::new, MobCategory.MISC)
-                            // The renderer draws a 20-block-wide, 8-block-tall prism.
-                            // Keep the culling box large enough for the whole field;
-                            // the entity is non-physical and non-pickable.
-                            .sized(20.0F, 8.0F)
-                            .clientTrackingRange(64)
-                            .updateInterval(1)
-                            .build("three_enclosures"));
 
     public static final RegistryObject<EntityType<SevenStarGuidanceEntity>> SEVEN_STAR_GUIDANCE =
             ENTITY_TYPES.register("seven_star_guidance",

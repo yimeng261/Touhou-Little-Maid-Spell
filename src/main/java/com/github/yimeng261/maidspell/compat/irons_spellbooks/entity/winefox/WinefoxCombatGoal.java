@@ -1134,7 +1134,7 @@ final class WinefoxCombatGoal extends Goal {
     private static boolean isSignatureOrUtilityAction(WinefoxBossSpellAction action) {
         return switch (action) {
             case HEAL, COUNTERSPELL, VOID_PHASE, ECHOING_STRIKES, ABYSSAL_SHROUD, CLEANSE, SHOCKWAVE,
-                    EVASION, PALM_BLACK_HOLE, SUMMON_SWORDS, COMPANION_BLACK_HOLE, THREE_ENCLOSURES,
+                    EVASION, PALM_BLACK_HOLE, SUMMON_SWORDS, COMPANION_BLACK_HOLE,
                     SPELLBREAKING_ECHO -> true;
             default -> false;
         };
@@ -1151,7 +1151,7 @@ final class WinefoxCombatGoal extends Goal {
                 case ECHOING_STRIKES -> 3;
                 case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
                 case MAGIC_SHOTGUN -> 2 + this.boss.getRandom().nextInt(5);
-                case BLACK_HOLE, THREE_ENCLOSURES -> 4;
+                case BLACK_HOLE -> 4;
                 case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 5;
                 default -> 6;
             };
@@ -1165,7 +1165,6 @@ final class WinefoxCombatGoal extends Goal {
             // 再大就是把整座擂台连人带怪一起吸住半分钟，和「一阶段的开场压迫感」不是一回事。
             case BLACK_HOLE -> 3;
             case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 4;
-            case THREE_ENCLOSURES -> 3;
             case SEVEN_STAR_GUIDANCE -> 5;
             default -> 5;
         };

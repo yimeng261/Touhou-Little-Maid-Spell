@@ -9,7 +9,6 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ModifiedTele
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.StarShadowStrikeSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SwordPrisonSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.TripleStarArrowSpell;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ThreeEnclosuresSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SevenStarGuidanceSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.VoidPhaseSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.PalmBlackHoleSpell;
@@ -48,8 +47,6 @@ public final class IronsSpellbooksCompatSpells {
             SPELLS.register("companion_black_hole", CompanionBlackHoleSpell::new);
     public static final RegistryObject<AbstractSpell> SPELLBREAKING_ECHO =
             SPELLS.register("spellbreaking_echo", SpellbreakingEchoSpell::new);
-    public static final RegistryObject<AbstractSpell> THREE_ENCLOSURES =
-            SPELLS.register("three_enclosures", ThreeEnclosuresSpell::new);
     public static final RegistryObject<AbstractSpell> SEVEN_STAR_GUIDANCE =
             SPELLS.register("seven_star_guidance", SevenStarGuidanceSpell::new);
     public static final RegistryObject<AbstractSpell> PALM_BLACK_HOLE =
