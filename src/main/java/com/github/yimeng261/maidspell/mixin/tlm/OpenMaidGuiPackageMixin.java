@@ -4,6 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.network.message.OpenMaidGuiPackage;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketService;
+import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -42,7 +43,7 @@ public class OpenMaidGuiPackageMixin {
      */
     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true, remap = false)
     private static void stillValid(Player playerIn, EntityMaid maid, CallbackInfoReturnable<Boolean> cir) {
-        if(maid.getMaidBauble().containsItem(MaidSpellItems.ENDER_POCKET.get())) {
+        if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ENDER_POCKET)) {
             cir.setReturnValue(EnderPocketService.isGuiStillValid(playerIn, maid));
         }
     }

@@ -54,6 +54,9 @@ public class AbstractMaidContainerMixin {
             return;
         }
         MaidMovementHelper.stopAllMovement(maid);
+        if (playerIn instanceof ServerPlayer serverPlayer) {
+            EnderPocketService.scheduleSessionClose(serverPlayer, maid);
+        }
     }
 
     /**
