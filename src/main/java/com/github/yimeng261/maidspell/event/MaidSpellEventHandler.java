@@ -14,6 +14,7 @@ import com.github.yimeng261.maidspell.api.entity.AnchoredEntityMaid;
 import com.github.yimeng261.maidspell.block.entity.SuppressionStoneBlockEntity;
 import com.github.yimeng261.maidspell.block.entity.YueLinglanBlockEntity;
 import com.github.yimeng261.maidspell.dimension.PlayerRetreatManager;
+import com.github.yimeng261.maidspell.dimension.RetreatManager;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
@@ -196,6 +197,7 @@ public class MaidSpellEventHandler {
         if (event.getEntity() instanceof ServerPlayer player) {
             EnderPocketService.clearRemoteSession(player);
             ChunkLoadingData.onOwnerLogout(player);
+            RetreatManager.cancelPlayerSearches(player.getUUID());
             MinecraftServer server = player.getServer();
             if (server == null) {
                 return;
