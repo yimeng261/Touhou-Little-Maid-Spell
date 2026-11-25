@@ -22,7 +22,7 @@ import java.util.IdentityHashMap;
 public final class HurtHeadCoremodHooks {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ThreadLocal<IdentityHashMap<LivingEntity, Integer>> ACTIVE_HURT_CALLS =
-        ThreadLocal.withInitial(IdentityHashMap::new);
+        new ThreadLocal<>();
 
     private HurtHeadCoremodHooks() {
     }
@@ -38,6 +38,10 @@ public final class HurtHeadCoremodHooks {
         }
 
         IdentityHashMap<LivingEntity, Integer> activeCalls = ACTIVE_HURT_CALLS.get();
+        if (activeCalls == null) {
+            activeCalls = new IdentityHashMap<>(4);
+            ACTIVE_HURT_CALLS.set(activeCalls);
+        }
         Integer depth = activeCalls.get(entity);
         if (depth != null) {
             activeCalls.put(entity, depth + 1);
@@ -80,6 +84,9 @@ public final class HurtHeadCoremodHooks {
         }
 
         IdentityHashMap<LivingEntity, Integer> activeCalls = ACTIVE_HURT_CALLS.get();
+        if (activeCalls == null) {
+            return;
+        }
         Integer depth = activeCalls.get(entity);
         if (depth == null) {
             return;

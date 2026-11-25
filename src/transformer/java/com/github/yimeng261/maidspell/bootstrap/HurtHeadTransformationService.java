@@ -22,6 +22,7 @@ import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TryCatchBlockNode;
 import org.objectweb.asm.tree.VarInsnNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -182,11 +183,15 @@ public final class HurtHeadTransformationService implements ITransformationServi
             return;
         }
         String minecraftVersion = FMLLoader.versionInfo().mcVersion();
-        Path clientLibraries = Path.of(libraryDirectory, "net", "minecraft", "client");
-        if (!Files.isDirectory(clientLibraries)) {
+        scanMinecraftDistributionLibraries(Path.of(libraryDirectory, "net", "minecraft", "client"), minecraftVersion);
+        scanMinecraftDistributionLibraries(Path.of(libraryDirectory, "net", "minecraft", "server"), minecraftVersion);
+    }
+
+    private void scanMinecraftDistributionLibraries(Path librariesRoot, String minecraftVersion) {
+        if (!Files.isDirectory(librariesRoot)) {
             return;
         }
-        try (var paths = Files.walk(clientLibraries, 2)) {
+        try (var paths = Files.walk(librariesRoot, 2)) {
             paths.filter(Files::isRegularFile)
                     .filter(path -> path.getParent().getFileName().toString().startsWith(minecraftVersion + "-"))
                     .filter(path -> path.getFileName().toString().endsWith("-srg.jar"))
@@ -194,7 +199,7 @@ public final class HurtHeadTransformationService implements ITransformationServi
                     .forEach(path -> scanPath(path, "Minecraft class library", false));
         } catch (IOException exception) {
             LOGGER.debug("[MaidSpell] failed to scan Minecraft class library {}: {}",
-                    clientLibraries, exception.getMessage());
+                    librariesRoot, exception.getMessage());
         }
     }
 
@@ -500,9 +505,12 @@ public final class HurtHeadTransformationService implements ITransformationServi
     }
 
     private static void injectExit(MethodNode methodNode) {
+        LabelNode tryStart = new LabelNode();
+        LabelNode tryEnd = new LabelNode();
+        LabelNode catchHandler = new LabelNode();
+
         for (var instruction : methodNode.instructions.toArray()) {
-            int opcode = instruction.getOpcode();
-            if (opcode == Opcodes.IRETURN || opcode == Opcodes.ATHROW) {
+            if (instruction.getOpcode() == Opcodes.IRETURN) {
                 InsnList exitInjection = new InsnList();
                 exitInjection.add(new VarInsnNode(Opcodes.ALOAD, 0));
                 exitInjection.add(new MethodInsnNode(
@@ -514,6 +522,26 @@ public final class HurtHeadTransformationService implements ITransformationServi
                 methodNode.instructions.insertBefore(instruction, exitInjection);
             }
         }
+
+        methodNode.instructions.insert(tryStart);
+
+        InsnList catchBlock = new InsnList();
+        catchBlock.add(tryEnd);
+        catchBlock.add(catchHandler);
+        catchBlock.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        catchBlock.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                HOOK_OWNER,
+                HOOK_EXIT,
+                "(Lnet/minecraft/world/entity/LivingEntity;)V",
+                false));
+        catchBlock.add(new InsnNode(Opcodes.ATHROW));
+        methodNode.instructions.add(catchBlock);
+
+        if (methodNode.tryCatchBlocks == null) {
+            methodNode.tryCatchBlocks = new ArrayList<>();
+        }
+        methodNode.tryCatchBlocks.add(new TryCatchBlockNode(tryStart, tryEnd, catchHandler, null));
     }
 
     private static final class HurtMethodTransformer implements ITransformer<MethodNode> {
@@ -534,8 +562,10 @@ public final class HurtHeadTransformationService implements ITransformationServi
             if (hasHook(methodNode, HOOK_ENTER)) {
                 return methodNode;
             }
-            injectHead(methodNode);
+            // Wrap the original body with try-finally exit hooks BEFORE inserting the head
+            // early-return path, so the head's IRETURN is not instrumented a second time.
             injectExit(methodNode);
+            injectHead(methodNode);
             methodNode.maxStack += 4;
             return methodNode;
         }
