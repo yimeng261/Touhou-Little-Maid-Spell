@@ -24,7 +24,10 @@ public class AnchorCoreBauble implements IMaidBauble {
 
     @Override
     public void onTakeOff(EntityMaid maid, ItemStack baubleItem) {
-        if (!maid.level().isClientSide()) MaidHardRemovalProtection.forgetRegistration(maid);
+        if (!maid.level().isClientSide()) {
+            MaidHardRemovalProtection.forgetRegistration(maid);
+            ChunkLoadingManager.disableChunkLoading(maid);
+        }
         AnchorTrackingEvents.updateEquipped(maid, false);
     }
 

@@ -288,8 +288,9 @@ public class MaidSpellEventHandler {
     }
 
     /**
-     * 监听实体跨维度传送事件
-     * 当女仆跨维度传送时，更新其区块加载状态
+     * 监听实体跨维度传送事件。
+     * 玩家离开归隐之地时清理待恢复位置；女仆跨维度的区块强加载切换
+     * 由实际生效后的 onEntityLeaveLevel / onEntityJoinLevel 统一处理。
      */
     @SubscribeEvent
     public static void onEntityTravelToDimension(EntityTravelToDimensionEvent event) {
@@ -299,32 +300,6 @@ public class MaidSpellEventHandler {
             MinecraftServer server = player.getServer();
             if (server != null) {
                 RetreatDimensionData.get(server).clearPendingRestore(player.getUUID());
-            }
-        }
-
-        if (event.getEntity() instanceof EntityMaid maid && !maid.level().isClientSide()) {
-            try {
-                // 检查女仆是否装备了锚定核心
-                if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
-
-                    UUID maidId = maid.getUUID();
-                    Global.LOGGER.debug("女仆 {} 跨维度传送，禁用当前维度区块加载", maidId);
-
-                    // 启用新维度的区块加载
-                    MinecraftServer server = maid.getServer();
-                    if (server != null) {
-                        // 重新获取女仆实体（可能在新维度）
-                        Entity newMaid = Objects.requireNonNull(server.getLevel(event.getDimension()))
-                            .getEntity(maidId);
-                        if (newMaid instanceof EntityMaid newMaidEntity) {
-                            ChunkLoadingManager.enableChunkLoading(newMaidEntity);
-                            Global.LOGGER.debug("女仆 {} 跨维度传送完成，启用新维度区块加载", maidId);
-                        }
-
-                    }
-                }
-            } catch (Exception e) {
-                Global.LOGGER.error("处理女仆跨维度传送事件时发生错误: {}", e.getMessage(), e);
             }
         }
     }

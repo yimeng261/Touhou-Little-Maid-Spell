@@ -67,12 +67,13 @@ public class ChunkLoadingManager {
     private static final Map<PendingKey, RestoreRequest> restoreRequests = new ConcurrentHashMap<>();
     private static final Map<PendingKey, UUID> requestTokens = new ConcurrentHashMap<>();
     private static final Map<PendingKey, ProvisionalTicket> provisionalTickets = new ConcurrentHashMap<>();
-    private static final Map<PendingKey, Long> provisionalReleaseRetries = new ConcurrentHashMap<>();
+    private static final Map<PendingKey, TicketReleaseRetry> provisionalReleaseRetries = new ConcurrentHashMap<>();
     private static final Map<PendingKey, TeleportPreloadTicket> teleportPreloads = new ConcurrentHashMap<>();
     private static final Map<PendingKey, PendingLevelRequest> pendingLevelRequests = new ConcurrentHashMap<>();
     private static final Map<PendingKey, Long> pendingLevelDeadlines = new ConcurrentHashMap<>();
     private static final Queue<CompletedLevelRequest> completedLevelRequests = new ConcurrentLinkedQueue<>();
     private static final Map<PendingKey, RecoveryRetry> recoveryRetries = new ConcurrentHashMap<>();
+    private static final Map<PendingKey, Integer> recoveryRetryAttempts = new ConcurrentHashMap<>();
     private static final Map<PendingKey, FormalReleaseRetry> formalReleaseRetries = new ConcurrentHashMap<>();
     private static final Map<PendingKey, ActiveForcedTicket> activeForcedTickets = new ConcurrentHashMap<>();
     private static final Map<StaleForcedTicketKey, StaleForcedTicketRelease> staleForcedTicketReleases =
@@ -87,7 +88,9 @@ public class ChunkLoadingManager {
     private static final int MAX_LEVEL_COMPLETIONS_PER_TICK = 8;
     private static final int MAX_LEVEL_COMPLETION_SCANS_PER_TICK = 128;
     private static final int RECOVERY_RETRY_INTERVAL_TICKS = CHECK_INTERVAL_TICKS * 30;
+    private static final int MAX_RECOVERY_RETRY_ATTEMPTS = 10;
     private static final int TICKET_RELEASE_RETRY_INTERVAL_TICKS = CHECK_INTERVAL_TICKS;
+    private static final int MAX_TICKET_RELEASE_RETRY_ATTEMPTS = 10;
 
     private record PendingKey(UUID maidId, ChunkKey chunkKey) {
     }
@@ -101,8 +104,12 @@ public class ChunkLoadingManager {
                                      long nextRenewTick) {
     }
 
+    private record TicketReleaseRetry(long retryAtTick, int attemptsRemaining) {
+    }
+
     private record TeleportPreloadTicket(long epoch, MinecraftServer server, ServerLevel level, UUID token,
-                                         long expiresAtTick, long nextReleaseAttemptTick) {
+                                         long expiresAtTick, long nextReleaseAttemptTick,
+                                         int releaseAttemptsRemaining) {
     }
 
     private record PendingLevelRequest(long epoch, MinecraftServer server, UUID token,
@@ -116,7 +123,8 @@ public class ChunkLoadingManager {
     private record RecoveryRetry(long epoch, MinecraftServer server, long retryAtTick) {
     }
 
-    private record FormalReleaseRetry(long epoch, MinecraftServer server, long retryAtTick) {
+    private record FormalReleaseRetry(long epoch, MinecraftServer server, long retryAtTick,
+                                      int attemptsRemaining) {
     }
 
     private record ActiveForcedTicket(long epoch, MinecraftServer server, ServerLevel level) {
@@ -604,6 +612,7 @@ public class ChunkLoadingManager {
             }
             formalReleaseRetries.remove(pendingKey);
             recoveryRetries.remove(pendingKey);
+            recoveryRetryAttempts.remove(pendingKey);
             releaseTeleportPreload(pendingKey);
         } catch (Exception e) {
             if (!associationWasPresent && isChunkAssociated(pendingKey)) {
@@ -677,7 +686,8 @@ public class ChunkLoadingManager {
                     TELEPORT_PRELOAD_FORCE_TICKS);
             long expiresAtTick = (long) server.getTickCount() + TELEPORT_PRELOAD_LIFETIME_TICKS;
             teleportPreloads.put(pendingKey, new TeleportPreloadTicket(
-                    SERVER_EPOCH.get(), server, level, token, expiresAtTick, expiresAtTick));
+                    SERVER_EPOCH.get(), server, level, token, expiresAtTick, expiresAtTick,
+                    MAX_TICKET_RELEASE_RETRY_ATTEMPTS));
             Global.LOGGER.debug("已添加女仆 {} 的传送目标短票据: {}",
                     pendingKey.maidId(), pendingKey.chunkKey());
         } catch (Exception e) {
@@ -729,11 +739,17 @@ public class ChunkLoadingManager {
             teleportPreloads.remove(pendingKey, ticket);
             return true;
         } catch (Exception e) {
+            if (ticket.releaseAttemptsRemaining() <= 1) {
+                teleportPreloads.remove(pendingKey, ticket);
+                Global.LOGGER.error("释放女仆 {} 的传送目标短票据重试次数已达上限，已停止重试: {}",
+                        pendingKey.maidId(), pendingKey.chunkKey(), e);
+                return false;
+            }
             long retryAtTick = (long) ticket.server().getTickCount()
                     + TICKET_RELEASE_RETRY_INTERVAL_TICKS;
             teleportPreloads.replace(pendingKey, ticket, new TeleportPreloadTicket(
                     ticket.epoch(), ticket.server(), ticket.level(), ticket.token(),
-                    ticket.expiresAtTick(), retryAtTick));
+                    ticket.expiresAtTick(), retryAtTick, ticket.releaseAttemptsRemaining() - 1));
             Global.LOGGER.warn("释放女仆 {} 的传送目标短票据失败: {}",
                     pendingKey.maidId(), pendingKey.chunkKey(), e);
             return false;
@@ -767,8 +783,8 @@ public class ChunkLoadingManager {
             if (requestStillOwnsTicket) {
                 continue;
             }
-            long retryAt = provisionalReleaseRetries.getOrDefault(pendingKey, Long.MIN_VALUE);
-            if (retryAt <= currentTick) {
+            TicketReleaseRetry retry = provisionalReleaseRetries.get(pendingKey);
+            if (retry == null || retry.retryAtTick() <= currentTick) {
                 releaseProvisionalTicket(pendingKey, ticket.token());
             }
         }
@@ -960,18 +976,28 @@ public class ChunkLoadingManager {
         if (!isActiveSession(server) || !isChunkTracked(pendingKey)) {
             return;
         }
+        long epoch = SERVER_EPOCH.get();
         long retryAt = (long) server.getTickCount() + RECOVERY_RETRY_INTERVAL_TICKS;
-        recoveryRetries.compute(pendingKey, (key, existing) -> {
-            if (existing != null
-                    && existing.epoch() == SERVER_EPOCH.get()
-                    && existing.server() == server
-                    && existing.retryAtTick() <= retryAt) {
-                return existing;
-            }
-            return new RecoveryRetry(SERVER_EPOCH.get(), server, retryAt);
-        });
-        Global.LOGGER.debug("Anchor Core 持久恢复将在冷却后重试: maid={}, chunk={}, reason={}",
-                pendingKey.maidId(), pendingKey.chunkKey(), reason);
+        RecoveryRetry existing = recoveryRetries.get(pendingKey);
+        if (existing != null
+                && existing.epoch() == epoch
+                && existing.server() == server
+                && existing.retryAtTick() <= retryAt) {
+            return;
+        }
+
+        int attempt = recoveryRetryAttempts.merge(pendingKey, 1, Integer::sum);
+        if (attempt > MAX_RECOVERY_RETRY_ATTEMPTS) {
+            recoveryRetries.remove(pendingKey);
+            recoveryRetryAttempts.remove(pendingKey);
+            Global.LOGGER.error("Anchor Core 持久恢复重试次数已达上限，已停止本次会话重试: maid={}, chunk={}, reason={}",
+                    pendingKey.maidId(), pendingKey.chunkKey(), reason);
+            return;
+        }
+
+        recoveryRetries.put(pendingKey, new RecoveryRetry(epoch, server, retryAt));
+        Global.LOGGER.debug("Anchor Core 持久恢复将在冷却后重试 ({}/{}): maid={}, chunk={}, reason={}",
+                attempt, MAX_RECOVERY_RETRY_ATTEMPTS, pendingKey.maidId(), pendingKey.chunkKey(), reason);
     }
 
     private static void processRecoveryRetries(MinecraftServer server) {
@@ -1007,9 +1033,24 @@ public class ChunkLoadingManager {
         if (activeServer != server) {
             return;
         }
-        formalReleaseRetries.put(pendingKey, new FormalReleaseRetry(
-                SERVER_EPOCH.get(), server,
-                (long) server.getTickCount() + TICKET_RELEASE_RETRY_INTERVAL_TICKS));
+        long epoch = SERVER_EPOCH.get();
+        long retryAt = (long) server.getTickCount() + TICKET_RELEASE_RETRY_INTERVAL_TICKS;
+        FormalReleaseRetry updated = formalReleaseRetries.compute(pendingKey, (key, existing) -> {
+            if (existing != null && existing.epoch() == epoch && existing.server() == server) {
+                if (existing.attemptsRemaining() <= 1) {
+                    return null;
+                }
+                return new FormalReleaseRetry(epoch, server, retryAt, existing.attemptsRemaining() - 1);
+            }
+            return new FormalReleaseRetry(epoch, server, retryAt, MAX_TICKET_RELEASE_RETRY_ATTEMPTS);
+        });
+        if (updated == null) {
+            if (!isChunkAssociated(pendingKey)) {
+                activeForcedTickets.remove(pendingKey);
+            }
+            Global.LOGGER.error("Anchor Core 正式票据释放/修复重试次数已达上限，已停止重试: {}",
+                    pendingKey.chunkKey());
+        }
     }
 
     private static boolean isRestoreRequestCurrent(PendingKey pendingKey, RestoreRequest request) {
@@ -1180,8 +1221,20 @@ public class ChunkLoadingManager {
                     ticket.token(),
                     PROVISIONAL_TICKET_FORCE_TICKS);
         } catch (Exception e) {
-            provisionalReleaseRetries.put(pendingKey,
-                    (long) ticket.server().getTickCount() + TICKET_RELEASE_RETRY_INTERVAL_TICKS);
+            TicketReleaseRetry previous = provisionalReleaseRetries.get(pendingKey);
+            if (previous != null && previous.attemptsRemaining() <= 1) {
+                provisionalTickets.remove(pendingKey, ticket);
+                provisionalReleaseRetries.remove(pendingKey);
+                Global.LOGGER.error("释放 Anchor Core 临时实体票据重试次数已达上限，已停止重试: {}",
+                        pendingKey.chunkKey(), e);
+                return false;
+            }
+            int nextAttempts = previous == null
+                    ? MAX_TICKET_RELEASE_RETRY_ATTEMPTS
+                    : previous.attemptsRemaining() - 1;
+            provisionalReleaseRetries.put(pendingKey, new TicketReleaseRetry(
+                    (long) ticket.server().getTickCount() + TICKET_RELEASE_RETRY_INTERVAL_TICKS,
+                    nextAttempts));
             Global.LOGGER.warn("释放 Anchor Core 临时实体票据失败: {}",
                     pendingKey.chunkKey(), e);
             return false;
@@ -1230,6 +1283,7 @@ public class ChunkLoadingManager {
 
     private static void removeChunkTracking(MinecraftServer server, PendingKey pendingKey) {
         recoveryRetries.remove(pendingKey);
+        recoveryRetryAttempts.remove(pendingKey);
         releaseForcedChunkTicket(server, pendingKey);
         ChunkLoadingData.get(server).updateMaidPosition(
                 pendingKey.maidId(), pendingKey.chunkKey(), false);
@@ -1345,6 +1399,7 @@ public class ChunkLoadingManager {
         cancelPendingRequestState(pendingKey);
         releaseProvisionalTicket(pendingKey);
         recoveryRetries.remove(pendingKey);
+        recoveryRetryAttempts.remove(pendingKey);
     }
 
     private static void cancelPendingRequestState(PendingKey pendingKey) {
@@ -1359,6 +1414,7 @@ public class ChunkLoadingManager {
         pendingLevelRequests.keySet().removeIf(key -> key.maidId().equals(maidId));
         pendingLevelDeadlines.keySet().removeIf(key -> key.maidId().equals(maidId));
         recoveryRetries.keySet().removeIf(key -> key.maidId().equals(maidId));
+        recoveryRetryAttempts.keySet().removeIf(key -> key.maidId().equals(maidId));
         for (Map.Entry<PendingKey, ProvisionalTicket> entry : provisionalTickets.entrySet()) {
             if (entry.getKey().maidId().equals(maidId)) {
                 releaseProvisionalTicket(entry.getKey(), entry.getValue().token());
@@ -1382,6 +1438,7 @@ public class ChunkLoadingManager {
         pendingLevelDeadlines.clear();
         completedLevelRequests.clear();
         recoveryRetries.clear();
+        recoveryRetryAttempts.clear();
         tickets.forEach(entry -> releaseProvisionalTicket(entry.getKey(), entry.getValue().token()));
         preloads.forEach(entry -> releaseTeleportPreload(entry.getKey(), entry.getValue()));
     }
@@ -1645,6 +1702,7 @@ public class ChunkLoadingManager {
         pendingLevelDeadlines.clear();
         completedLevelRequests.clear();
         recoveryRetries.clear();
+        recoveryRetryAttempts.clear();
         formalReleaseRetries.clear();
         activeForcedTickets.clear();
         staleForcedTicketReleases.clear();
@@ -1741,6 +1799,7 @@ public class ChunkLoadingManager {
         pendingLevelDeadlines.clear();
         completedLevelRequests.clear();
         recoveryRetries.clear();
+        recoveryRetryAttempts.clear();
         formalReleaseRetries.clear();
         activeForcedTickets.clear();
         staleForcedTicketReleases.clear();
