@@ -60,7 +60,11 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      */
     protected List<S> collectSpellFromAvailableSpellBooks(EntityMaid maid){
         List<S> spells = new ArrayList<>();
-        for(ItemStack spellBook : getData(maid).getSpellBooks()){
+        T data = getExistingData(maid);
+        if (data == null) {
+            return spells;
+        }
+        for(ItemStack spellBook : data.getSpellBooks()){
             spells.addAll(collectSpellFromSingleSpellBook(spellBook,maid));
         }
         return spells;
@@ -86,12 +90,22 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
         return dataFactory.apply(maid.getUUID());
     }
 
+    protected T getExistingData(EntityMaid maid) {
+        return maid == null ? null : getExistingData(maid.getUUID());
+    }
+
     protected T getExistingData(UUID maidId) {
         return maidId == null ? null : dataLookup.apply(maidId);
     }
 
     public boolean hasData(UUID maidId) {
         return getExistingData(maidId) != null;
+    }
+
+    /**
+     * 当女仆首次持有该模组法术书并惰性创建数据时触发，供子类绑定第三方运行时状态
+     */
+    protected void onDataCreated(EntityMaid maid, T data) {
     }
 
     /**
@@ -104,7 +118,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 停止提供者的运行时工作（不创建数据），并始终清除共享的实体引用
      */
     public final void releaseRuntimeReferences(EntityMaid maid) {
-        T data = getExistingData(maid.getUUID());
+        T data = getExistingData(maid);
         try {
             releaseProviderRuntimeReferences(maid, data);
         } finally {
@@ -137,10 +151,20 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
         }
         if(isAddOperation) {
             if (isSpellBook(spellBook)) {
-                getData(maid).addSpellBook(spellBook,maid);
+                boolean created = getExistingData(maid) == null;
+                T data = getData(maid);
+                if (data != null) {
+                    if (created) {
+                        onDataCreated(maid, data);
+                    }
+                    data.addSpellBook(spellBook, maid);
+                }
             }
         }else{
-            getData(maid).removeSpellBook(spellBook);
+            T data = getExistingData(maid);
+            if (data != null) {
+                data.removeSpellBook(spellBook);
+            }
         }
 
     }
@@ -149,7 +173,11 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 清除女仆的法术物品数据
      */
     public void clearSpellItems(EntityMaid maid) {
-        getData(maid).clearSpellBooks();
+        T data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
+        data.clearSpellBooks();
         stopCasting(maid);
     }
 
@@ -162,8 +190,8 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 执行法术施放
      */
     public void castSpell(EntityMaid entityMaid){
-        IMaidSpellData spellData = getData(entityMaid);
-        if(spellData.getSpellBooks().isEmpty() || spellData.isCasting()){
+        T spellData = getExistingData(entityMaid);
+        if(spellData == null || spellData.getSpellBooks().isEmpty() || spellData.isCasting()){
             return;
         }
         initiateCasting(entityMaid);
@@ -173,7 +201,10 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 更新法术冷却：每次一 tick
      */
     public void updateCooldown(EntityMaid maid){
-        getData(maid).updateCooldowns();
+        T data = getExistingData(maid);
+        if (data != null) {
+            data.updateCooldowns();
+        }
     }
 
     /**
@@ -195,7 +226,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
     }
 
     public void refundCooldowns(EntityMaid maid, double refundRatio) {
-        T data = getData(maid);
+        T data = getExistingData(maid);
         if (data != null) {
             data.refundCooldowns(refundRatio);
         }
@@ -205,7 +236,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 设置当前目标
      */
     public void setTarget(EntityMaid maid, LivingEntity target) {
-        T data = getData(maid);
+        T data = getExistingData(maid);
         if (data != null) {
             data.setTarget(target);
         }
@@ -215,7 +246,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 获取当前目标
      */
     public LivingEntity getTarget(EntityMaid maid) {
-        T data = getData(maid);
+        T data = getExistingData(maid);
         return data != null ? data.getTarget() : null;
     }
 
@@ -254,7 +285,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 检查是否正在施法
      */
     public boolean isCasting(EntityMaid maid) {
-        T data = getData(maid);
+        T data = getExistingData(maid);
         return data != null && data.isCasting();
     }
 

@@ -535,7 +535,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidPsiSpellData data = getData(maid);
+        MaidPsiSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }
@@ -586,7 +586,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidPsiSpellData data = getData(maid);
+        MaidPsiSpellData data = getExistingData(maid);
         if (data != null) {
             cleanupLoopcast(maid, "stop_casting");
             data.setCasting(false);
