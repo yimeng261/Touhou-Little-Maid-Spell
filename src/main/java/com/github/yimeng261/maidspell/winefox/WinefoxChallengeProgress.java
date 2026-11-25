@@ -1,11 +1,19 @@
 package com.github.yimeng261.maidspell.winefox;
 
+import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -20,6 +28,7 @@ public final class WinefoxChallengeProgress {
     public static final String WINS_TAG = "MaidSpellWinefoxWins";
     public static final String SOLO_TAG = "MaidSpellWinefoxSoloWin";
     public static final String VOID_LESSON_TAG = "MaidSpellWinefoxVoidLessonSeen";
+    public static final String PENDING_VOW_CHARM_TAG = "MaidSpellWinefoxPendingVowCharm";
 
     private static final Map<UUID, ActiveChallengeRef> ACTIVE_CHALLENGES = new ConcurrentHashMap<>();
 
@@ -84,6 +93,42 @@ public final class WinefoxChallengeProgress {
         if (source.getBoolean(VOID_LESSON_TAG)) {
             target.putBoolean(VOID_LESSON_TAG, true);
         }
+        if (source.getBoolean(PENDING_VOW_CHARM_TAG)) {
+            target.putBoolean(PENDING_VOW_CHARM_TAG, true);
+        }
+    }
+
+    /** 持久化记录待发放的誓约魂符与蛋糕，防止 12 tick 延迟窗口内下线或停服导致永久丢奖。 */
+    public static void markPendingVowCharm(Player player) {
+        if (player != null) {
+            player.getPersistentData().putBoolean(PENDING_VOW_CHARM_TAG, true);
+        }
+    }
+
+    /** 若玩家存在未领取的誓约信物，清除标记并发放；保证不丢奖也不重复发放。 */
+    public static boolean deliverPendingVowCharm(ServerPlayer receiver) {
+        if (receiver == null) {
+            return false;
+        }
+        CompoundTag data = receiver.getPersistentData();
+        if (!data.getBoolean(PENDING_VOW_CHARM_TAG)) {
+            return false;
+        }
+        data.remove(PENDING_VOW_CHARM_TAG);
+        UUID playerId = receiver.getUUID();
+        ItemStack soulCharm = StellarWitchStarterMaid.createSoulCharm(playerId);
+        if (!soulCharm.isEmpty()) {
+            ItemHandlerHelper.giveItemToPlayer(receiver, soulCharm);
+        } else {
+            ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(InitItems.SMART_SLAB_EMPTY.get()));
+            receiver.displayClientMessage(Component.translatable(
+                    "entity.touhou_little_maid_spell.stellar_witch.vow_gift_missing"), false);
+        }
+        ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(Items.CAKE));
+        receiver.serverLevel().sendParticles(ParticleTypes.END_ROD,
+                receiver.getX(), receiver.getY(0.9D), receiver.getZ(),
+                16, 0.3D, 0.4D, 0.3D, 0.02D);
+        return true;
     }
 
     public static boolean hasActiveChallenge(Player player) {

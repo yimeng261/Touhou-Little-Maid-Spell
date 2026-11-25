@@ -622,11 +622,14 @@ final class WinefoxCombatGoal extends Goal {
         WinefoxChallengeConfig config = this.boss.maidspell$challengeConfig();
         List<WinefoxSpellChoice> pool = config == null ? List.of()
                 : this.phaseTwo ? config.phaseTwoSpells() : config.phaseOneSpells();
-        WinefoxSpellChoice choice = pool.stream()
-                .filter(spell -> SpellbreakingEchoSpell.SPELL_ID.toString().equals(spell.id()))
-                .findFirst().orElse(null);
-        if (choice != null && this.customSpellCooldowns.containsKey(choice.id())) {
-            return false;
+        WinefoxSpellChoice choice = null;
+        if (!pool.isEmpty()) {
+            choice = pool.stream()
+                    .filter(spell -> SpellbreakingEchoSpell.SPELL_ID.toString().equals(spell.id()))
+                    .findFirst().orElse(null);
+            if (choice == null || this.customSpellCooldowns.containsKey(choice.id())) {
+                return false;
+            }
         }
         boolean started = choice == null
                 ? this.boss.spells().cast(target, action, this.randomSpellLevel(action))
@@ -1120,18 +1123,21 @@ final class WinefoxCombatGoal extends Goal {
         if (!cast) {
             if (action == WinefoxBossSpellAction.MODIFIED_TELEPORT) {
                 cast = this.boss.teleportAwayFrom(target, 8.0D);
-            } else if (action != WinefoxBossSpellAction.HEAL
-                && action != WinefoxBossSpellAction.COUNTERSPELL
-                && action != WinefoxBossSpellAction.VOID_PHASE
-                && action != WinefoxBossSpellAction.ECHOING_STRIKES
-                && action != WinefoxBossSpellAction.ABYSSAL_SHROUD
-                && action != WinefoxBossSpellAction.CLEANSE
-                && action != WinefoxBossSpellAction.SHOCKWAVE) {
+            } else if (!isSignatureOrUtilityAction(action)) {
                 this.boss.performRangedAttack(target, 1.0F);
-                return true;
+                return false;
             }
         }
         return cast;
+    }
+
+    private static boolean isSignatureOrUtilityAction(WinefoxBossSpellAction action) {
+        return switch (action) {
+            case HEAL, COUNTERSPELL, VOID_PHASE, ECHOING_STRIKES, ABYSSAL_SHROUD, CLEANSE, SHOCKWAVE,
+                    EVASION, PALM_BLACK_HOLE, SUMMON_SWORDS, COMPANION_BLACK_HOLE, THREE_ENCLOSURES,
+                    SPELLBREAKING_ECHO -> true;
+            default -> false;
+        };
     }
 
     private int randomSpellLevel(WinefoxBossSpellAction action) {

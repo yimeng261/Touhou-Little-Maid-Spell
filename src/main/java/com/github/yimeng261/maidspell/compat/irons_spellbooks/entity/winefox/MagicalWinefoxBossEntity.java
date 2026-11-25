@@ -2767,32 +2767,24 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        this.vowCharmGiven = true;
         UUID playerId = this.vowPlayerId;
+        ServerPlayer initialReceiver = serverLevel.getServer().getPlayerList().getPlayer(playerId);
+        if (initialReceiver == null) {
+            return;
+        }
+        this.vowCharmGiven = true;
+        // 先将待发放标记落盘到玩家 NBT：若 12 tick 延迟窗口内玩家下线或停服，重登时由登录事件补发，避免永久丢奖。
+        WinefoxChallengeProgress.markPendingVowCharm(initialReceiver);
         // 出手的观感：信物从她手边飞出，散一段星尘；到手时在玩家身上再补一次。
         serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(0.8D), this.getZ(),
             12, 0.25D, 0.25D, 0.25D, 0.02D);
         this.playSound(SoundEvents.ENDER_EYE_LAUNCH, 1.0F, 1.4F);
         SwordRingScheduler.schedule(serverLevel, VOW_CHARM_FLIGHT_TICKS, false, () -> {
-            // 玩家可能在延迟期间下线。
+            // 玩家可能在延迟期间下线；若已下线，待发放标记仍留在玩家 NBT 中，重登时补发。
             ServerPlayer receiver = serverLevel.getServer().getPlayerList().getPlayer(playerId);
-            if (receiver == null) {
-                return;
+            if (receiver != null) {
+                WinefoxChallengeProgress.deliverPendingVowCharm(receiver);
             }
-            ItemStack soulCharm = StellarWitchStarterMaid.createSoulCharm(playerId);
-            if (!soulCharm.isEmpty()) {
-                ItemHandlerHelper.giveItemToPlayer(receiver, soulCharm);
-            } else {
-                // 模板缺失时给替代信物并提示玩家。
-                ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(InitItems.SMART_SLAB_EMPTY.get()));
-                receiver.displayClientMessage(Component.translatable(
-                        "entity.touhou_little_maid_spell.stellar_witch.vow_gift_missing"), false);
-            }
-            // 蛋糕始终发放；模板缺失时上面的空魂符代替已装魂符。
-            ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(Items.CAKE));
-            serverLevel.sendParticles(ParticleTypes.END_ROD,
-                receiver.getX(), receiver.getY(0.9D), receiver.getZ(),
-                16, 0.3D, 0.4D, 0.3D, 0.02D);
         });
     }
 

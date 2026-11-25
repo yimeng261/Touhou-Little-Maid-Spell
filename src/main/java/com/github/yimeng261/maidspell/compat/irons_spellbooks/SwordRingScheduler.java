@@ -1,9 +1,11 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks;
 
+import com.github.yimeng261.maidspell.MaidSpellMod;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -27,34 +29,39 @@ public final class SwordRingScheduler {
     }
 
     /**
-     * 在上一个任务之后追加一个延迟任务。
+     * 追加一个延迟任务，并始终维持按 {@code executeAt} 递增有序（同 tick 按 FIFO 顺序），
+     * 避免非链式短延迟任务被尾插在长延迟任务之后造成队头阻塞。
      *
      * @param chain 为 {@code true} 时接在当前队列末尾的任务之后再延迟；
      *              为 {@code false} 时从当前时刻起算延迟
      */
     public static void schedule(ServerLevel level, int delayTicks, boolean chain, Runnable task) {
         MinecraftServer server = level.getServer();
-        if (server == null) {
+        if (server == null || task == null) {
             return;
         }
         ensureRegistered();
 
-        // serverTick 只在队列非空时自增，所以拿真实 tickCount 对齐一次；
-        // 否则一局游戏开了十分钟才第一次施法时，延迟会从 0 开始算而偏早。
         if (!clockSynced) {
             serverTick = server.getTickCount();
             clockSynced = true;
         }
 
+        int clampedDelay = Math.max(0, delayTicks);
         long executeAt;
         if (chain && !PENDING.isEmpty()) {
             ScheduledTask last = PENDING.get(PENDING.size() - 1);
-            executeAt = last.executeAt() + delayTicks;
+            executeAt = last.executeAt() + clampedDelay;
         } else {
-            executeAt = serverTick + delayTicks;
+            executeAt = serverTick + clampedDelay;
         }
 
-        PENDING.add(new ScheduledTask(server, level, executeAt, task));
+        ScheduledTask entry = new ScheduledTask(server, level, executeAt, task);
+        int insertIndex = PENDING.size();
+        while (insertIndex > 0 && PENDING.get(insertIndex - 1).executeAt() > executeAt) {
+            insertIndex--;
+        }
+        PENDING.add(insertIndex, entry);
     }
 
     private static void ensureRegistered() {
@@ -75,14 +82,25 @@ public final class SwordRingScheduler {
             return;
         }
 
-        // 队列按 executeAt 递增排列，所以可以边跑边从头删。
+        // 队列严格按 executeAt 递增排列，可以边跑边从头删。
         while (!PENDING.isEmpty() && PENDING.get(0).executeAt() <= serverTick) {
             ScheduledTask scheduled = PENDING.remove(0);
             if (scheduled.server().isRunning()
                     && scheduled.level().getServer() == scheduled.server()) {
-                scheduled.task().run();
+                try {
+                    scheduled.task().run();
+                } catch (RuntimeException e) {
+                    MaidSpellMod.LOGGER.error("SwordRingScheduler task failed", e);
+                }
             }
         }
+    }
+
+    @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        PENDING.clear();
+        serverTick = 0L;
+        clockSynced = false;
     }
 
     /** 关服时清空，避免把上一局的服务端、维度对象留在静态队列里。 */

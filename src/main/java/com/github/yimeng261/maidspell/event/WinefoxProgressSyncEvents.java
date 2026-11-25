@@ -21,6 +21,7 @@ public final class WinefoxProgressSyncEvents {
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             WinefoxChallengeProgress.clearLegacyPersistedActiveTag(player);
+            WinefoxChallengeProgress.deliverPendingVowCharm(player);
             sync(player);
         }
     }
