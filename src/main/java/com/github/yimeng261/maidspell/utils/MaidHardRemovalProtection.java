@@ -210,19 +210,14 @@ public final class MaidHardRemovalProtection {
     }
 
     public static void allowClientRemoval(EntityMaid maid) {
-        if (!(maid.level() instanceof ServerLevel level)) {
+        if (!(maid.level() instanceof ServerLevel)) {
             return;
         }
 
-        double range = clientRestoreRange(maid);
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(maid) <= range * range) {
-                NetworkHandler.CHANNEL.send(
-                        PacketDistributor.PLAYER.with(() -> player),
-                        new MaidClientRemovalGuardMessage(maid.getId(), maid.getUUID(), MaidClientRemovalGuardMessage.Action.STOP_TRACKING)
-                );
-            }
-        }
+        NetworkHandler.CHANNEL.send(
+                PacketDistributor.TRACKING_ENTITY.with(() -> maid),
+                new MaidClientRemovalGuardMessage(maid.getId(), maid.getUUID(), MaidClientRemovalGuardMessage.Action.STOP_TRACKING)
+        );
     }
 
     private static boolean isProtectedMaid(EntityMaid maid) {
@@ -245,7 +240,7 @@ public final class MaidHardRemovalProtection {
     }
 
     private static void syncClientEntityRestore(EntityMaid maid) {
-        if (!(maid.level() instanceof ServerLevel level)) {
+        if (!(maid.level() instanceof ServerLevel)) {
             return;
         }
 
@@ -256,16 +251,7 @@ public final class MaidHardRemovalProtection {
             Global.LOGGER.warn("[MaidSpell] Failed to serialize maid {} for client restore", maid.getUUID(), e);
             return;
         }
-        double restoreRange = clientRestoreRange(maid);
-        for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(maid) <= restoreRange * restoreRange) {
-                NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
-            }
-        }
-    }
-
-    private static double clientRestoreRange(EntityMaid maid) {
-        return Math.max(128.0D, maid.getType().clientTrackingRange() * 16.0D + 16.0D);
+        NetworkHandler.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> maid), message);
     }
 
     private static void syncPendingClientRestores(MinecraftServer server) {

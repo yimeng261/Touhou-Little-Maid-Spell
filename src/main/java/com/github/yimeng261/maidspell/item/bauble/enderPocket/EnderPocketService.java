@@ -150,7 +150,14 @@ public class EnderPocketService {
         session.activate(now + SESSION_TIMEOUT_NANOS);
         Global.LOGGER.debug("[MaidSpell] Activated Ender Pocket remote session player={} maid={} entityId={}",
                 player.getUUID(), maid.getUUID(), maid.getId());
-        maid.openMaidGui(player, TabIndex.MAIN);
+        // openMaidInventory 已在刚完成握手前发送过完整女仆快照，
+        // 首次构建容器时跳过 syncRemoteProxyBeforeMenu，避免连续发送两份全量 NBT。
+        session.skipNextMenuSync = true;
+        try {
+            maid.openMaidGui(player, TabIndex.MAIN);
+        } finally {
+            session.skipNextMenuSync = false;
+        }
         return true;
     }
 
@@ -237,6 +244,9 @@ public class EnderPocketService {
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
         if (session == null || !session.active || session.entityId != maid.getId()
                 || !session.maidId.equals(maid.getUUID())) {
+            return;
+        }
+        if (session.consumeSkipNextMenuSync()) {
             return;
         }
         EntityMaid resolved = resolveRemoteMaid(player, maid.getId());
@@ -373,6 +383,7 @@ public class EnderPocketService {
         private volatile long expiresAtNanos;
         private volatile boolean active;
         private volatile boolean fallbackLogged;
+        private volatile boolean skipNextMenuSync;
 
         private RemoteSession(MinecraftServer server, UUID playerId, UUID maidId, int entityId,
                               UUID sessionId, long expiresAtNanos) {
@@ -395,6 +406,14 @@ public class EnderPocketService {
 
         private void touch(long expiresAtNanos) {
             this.expiresAtNanos = expiresAtNanos;
+        }
+
+        private boolean consumeSkipNextMenuSync() {
+            if (!skipNextMenuSync) {
+                return false;
+            }
+            skipNextMenuSync = false;
+            return true;
         }
 
         private boolean markFallbackLogged() {

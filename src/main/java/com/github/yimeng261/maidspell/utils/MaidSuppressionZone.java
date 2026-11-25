@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.utils;
 
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -38,7 +39,7 @@ public final class MaidSuppressionZone {
         }
         ResourceKey<Level> dimension = owner.level().dimension();
         Vec3 center = owner.position();
-        long now = owner.level().getGameTime();
+        long now = currentServerTick(owner.level());
         for (Zone zone : ZONES) {
             if (zone.ownerId == owner.getId() && zone.dimension.equals(dimension)) {
                 zone.center = center;
@@ -71,7 +72,7 @@ public final class MaidSuppressionZone {
         if (!isActive() || entity == null || entity.level().isClientSide) {
             return false;
         }
-        long now = entity.level().getGameTime();
+        long now = currentServerTick(entity.level());
         if (now != lastSweepTick) {
             // 登记方每 tick 刷新一次，所以过期最多也就一 tick 扫一遍。
             lastSweepTick = now;
@@ -107,6 +108,10 @@ public final class MaidSuppressionZone {
     public static void clear() {
         ZONES.clear();
         lastSweepTick = Long.MIN_VALUE;
+    }
+
+    private static long currentServerTick(Level level) {
+        return level instanceof ServerLevel serverLevel ? serverLevel.getServer().getTickCount() : level.getGameTime();
     }
 
     private static final class Zone {
