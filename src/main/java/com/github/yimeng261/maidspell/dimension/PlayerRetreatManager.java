@@ -4,6 +4,7 @@ import com.mojang.serialization.Dynamic;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.dimension.accessor.MinecraftServerAccessor;
+import com.github.yimeng261.maidspell.utils.ChunkLoadingManager;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
@@ -26,6 +27,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import java.io.File;
 import java.io.IOException;
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -50,6 +52,8 @@ public class PlayerRetreatManager {
     private static final ResourceKey<Level> SHARED_RETREAT_KEY = ResourceKey.create(Registries.DIMENSION, RETREAT_TEMPLATE);
     private static final String PRIVATE_RETREAT_PREFIX = "the_retreat_";
     private static final long SHARED_CREATION_STALE_TICKS = 600L;
+    private static final int IDLE_UNLOAD_CHECK_INTERVAL_TICKS = 20 * 30;
+    private static final long PRIVATE_DIMENSION_IDLE_UNLOAD_TICKS = 20L * 60L * 5L;
 
     /**
      * Valkyrien Skies 对服务器 tick 的阶段有严格约束：在某些阶段插入 addDimension/setPlayers 会直接崩。
@@ -58,6 +62,8 @@ public class PlayerRetreatManager {
      */
     private static final ConcurrentLinkedQueue<StartPhaseTask> START_PHASE_TASKS = new ConcurrentLinkedQueue<>();
     private static final ConcurrentHashMap<ResourceKey<Level>, PendingCreation> PENDING_CREATIONS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ResourceKey<Level>, Long> PRIVATE_IDLE_SINCE_TICK =
             new ConcurrentHashMap<>();
     private static final AtomicLong SESSION_EPOCH = new AtomicLong();
     private static volatile MinecraftServer activeServer;
@@ -215,6 +221,7 @@ public class PlayerRetreatManager {
                     && cached.getServer() == server
                     && cached.dimension().equals(dimensionKey)
                     && server.getLevel(dimensionKey) == cached) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
                 cacheAndRegisterDimension(dimensionKey, cached, ownerUUID);
                 if (updateAccessTime) {
                     touchPlayerDimension(server, ownerUUID);
@@ -225,6 +232,7 @@ public class PlayerRetreatManager {
 
         ServerLevel existingLevel = server.getLevel(dimensionKey);
         if (existingLevel != null) {
+            PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
             cacheAndRegisterDimension(dimensionKey, existingLevel, ownerUUID);
             if (updateAccessTime) {
                 touchPlayerDimension(server, ownerUUID);
@@ -283,6 +291,7 @@ public class PlayerRetreatManager {
             }
 
             cacheAndRegisterDimension(dimensionKey, newLevel, playerUUID);
+            PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
             UUID ownerUUID = resolvePlayerDimensionOwner(dimensionKey, playerUUID);
             registerPlayerDimension(server, ownerUUID);
             logCreationSuccess(ownerUUID);
@@ -408,6 +417,7 @@ public class PlayerRetreatManager {
 
     private static void clearPendingCreations(String reason) {
         START_PHASE_TASKS.clear();
+        PRIVATE_IDLE_SINCE_TICK.clear();
         PENDING_CREATIONS.forEach((dimensionKey, creation) -> creation.future().completeExceptionally(
                 new IllegalStateException(reason + ": " + dimensionKey.location())));
         PENDING_CREATIONS.clear();
@@ -596,6 +606,56 @@ public class PlayerRetreatManager {
                 MaidSpellMod.LOGGER.error("Error while running start-phase task", e);
             }
         }
+
+        // 在 START 阶段定期回收长时间空闲（无玩家、无锚定女仆、无进行中搜索）的私人归隐维度
+        if (server.getTickCount() > 0 && server.getTickCount() % IDLE_UNLOAD_CHECK_INTERVAL_TICKS == 0) {
+            reclaimIdlePrivateDimensions(server);
+        }
+    }
+
+    private static boolean isPrivateRetreatDimension(ResourceKey<Level> dimensionKey) {
+        if (dimensionKey == null || SHARED_RETREAT_KEY.equals(dimensionKey)) {
+            return false;
+        }
+        ResourceLocation location = dimensionKey.location();
+        return MaidSpellMod.MOD_ID.equals(location.getNamespace())
+                && location.getPath().startsWith(PRIVATE_RETREAT_PREFIX);
+    }
+
+    private static void reclaimIdlePrivateDimensions(MinecraftServer server) {
+        long currentTick = server.getTickCount();
+        for (ResourceKey<Level> dimensionKey : new ArrayList<>(server.levelKeys())) {
+            if (!isPrivateRetreatDimension(dimensionKey)) {
+                continue;
+            }
+            if (PENDING_CREATIONS.containsKey(dimensionKey)) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+            ServerLevel level = server.getLevel(dimensionKey);
+            if (level == null) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+
+            boolean busy = !level.players().isEmpty()
+                    || ChunkLoadingManager.hasAnchoredMaidsInDimension(dimensionKey)
+                    || RetreatManager.hasActiveWorkInDimension(dimensionKey, currentTick);
+            if (busy) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                continue;
+            }
+
+            long idleSince = PRIVATE_IDLE_SINCE_TICK.computeIfAbsent(dimensionKey, ignored -> currentTick);
+            if (currentTick - idleSince >= PRIVATE_DIMENSION_IDLE_UNLOAD_TICKS) {
+                PRIVATE_IDLE_SINCE_TICK.remove(dimensionKey);
+                MaidSpellMod.LOGGER.info(
+                        "Reclaiming idle private retreat dimension {} after {} idle ticks",
+                        dimensionKey.location(), currentTick - idleSince);
+                ((MinecraftServerAccessor) server).maidspell$removeWorld(dimensionKey);
+            }
+        }
+        PRIVATE_IDLE_SINCE_TICK.keySet().removeIf(key -> server.getLevel(key) == null);
     }
 
     // ========== 服务器事件 ==========

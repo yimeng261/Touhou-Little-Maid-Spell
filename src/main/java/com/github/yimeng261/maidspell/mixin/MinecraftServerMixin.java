@@ -40,10 +40,13 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
@@ -72,25 +75,85 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
     
     @Shadow
     public abstract RegistryAccess.Frozen registryAccess();
+
+    @Unique
+    private volatile ServerLevel maidspell$cachedOverworld;
+
+    @Unique
+    private volatile Map<ResourceKey<Level>, ServerLevel> maidspell$offThreadLevelsView = Map.of();
     
     public MinecraftServerMixin(String name) {
         super(name);
     }
 
+    @Inject(method = "overworld", at = @At("HEAD"), cancellable = true)
+    private void maidspell$threadSafeOverworld(CallbackInfoReturnable<ServerLevel> cir) {
+        ServerLevel cached = this.maidspell$cachedOverworld;
+        if (cached != null) {
+            cir.setReturnValue(cached);
+        }
+    }
+
+    @Inject(method = "getLevel", at = @At("HEAD"), cancellable = true)
+    private void maidspell$threadSafeOffThreadGetLevel(ResourceKey<Level> dimension,
+                                                       CallbackInfoReturnable<ServerLevel> cir) {
+        if (this.isSameThread()) {
+            return;
+        }
+        Map<ResourceKey<Level>, ServerLevel> view = this.maidspell$offThreadLevelsView;
+        ServerLevel cached = view.get(dimension);
+        if (cached != null) {
+            cir.setReturnValue(cached);
+            return;
+        }
+        synchronized (this.levels) {
+            cir.setReturnValue(this.levels.get(dimension));
+        }
+    }
+
     @Inject(method = "loadLevel", at = @At("TAIL"))
     private void maidspell$preloadRetreatDimensionsBeforeLogin(CallbackInfo ci) {
+        maidspell$refreshLevelsSnapshot();
         PlayerRetreatManager.preloadPersistedRetreatState((MinecraftServer) (Object) this);
+        maidspell$refreshLevelsSnapshot();
+    }
+
+    @Inject(method = "stopServer", at = @At("TAIL"))
+    private void maidspell$clearLevelsSnapshot(CallbackInfo ci) {
+        this.maidspell$cachedOverworld = null;
+        this.maidspell$offThreadLevelsView = Map.of();
     }
 
     @Inject(method = "tickServer", at = @At("RETURN"))
     private void maidspell$settleFriendlyDamage(BooleanSupplier hasTime, CallbackInfo ci) {
         FriendlyDamageHealthGuard.onServerTickEnd((MinecraftServer) (Object) this);
     }
+
+    @Unique
+    private void maidspell$refreshLevelsSnapshot() {
+        synchronized (this.levels) {
+            this.maidspell$cachedOverworld = this.levels.get(Level.OVERWORLD);
+            this.maidspell$offThreadLevelsView = Map.copyOf(this.levels);
+        }
+    }
+
+    @Unique
+    private static void maidspell$markWorldsDirty(MinecraftServer server) {
+        try {
+            server.getClass().getMethod("markWorldsDirty").invoke(server);
+        } catch (Exception ignored) {
+            // 如果方法不存在，说明是不同版本的 Forge，忽略即可
+        }
+    }
     
     @Override
     public boolean maidspell$createWorld(ResourceKey<Level> key, ResourceLocation dimensionTypeKey) {
         try {
             MinecraftServer server = (MinecraftServer) (Object) this;
+            if (!server.isSameThread()) {
+                MaidSpellMod.LOGGER.error("Refusing to create dimension {} off the server thread", key.location());
+                return false;
+            }
             
             // 检查维度是否已存在
             if (levels.containsKey(key)) {
@@ -169,8 +232,12 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
                 MaidSpellMod.LOGGER.debug("Set dimension key for ChunkGenerator: {}", key.location());
             }
             
-            // 添加到世界Map
-            levels.put(key, newLevel);
+            // 添加到世界Map（与后台线程读兜底同步，并刷新只读快照避免 LinkedHashMap 结构修改竞争）
+            synchronized (this.levels) {
+                levels.put(key, newLevel);
+                this.maidspell$cachedOverworld = levels.get(Level.OVERWORLD);
+                this.maidspell$offThreadLevelsView = Map.copyOf(levels);
+            }
 
             // 注册世界边界监听器
             server.getPlayerList().addWorldborderListener(newLevel);
@@ -189,11 +256,7 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
 
             // 尝试调用 Forge 注入的 markWorldsDirty 方法
             // 该方法通知服务器世界列表已更改，确保 getAllLevels() 等方法能获取到最新列表
-            try {
-                server.getClass().getMethod("markWorldsDirty").invoke(server);
-            } catch (Exception ignored) {
-                // 如果方法不存在，说明是不同版本的 Forge，忽略即可
-            }
+            maidspell$markWorldsDirty(server);
 
             MaidSpellMod.LOGGER.info("Successfully created dimension: {}", key.location());
             return true;
@@ -239,11 +302,52 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
     
     @Override
     public void maidspell$removeWorld(ResourceKey<Level> key) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        if (!server.isSameThread()) {
+            MaidSpellMod.LOGGER.error("Refusing to remove dimension {} off the server thread", key.location());
+            return;
+        }
+        if (Level.OVERWORLD.equals(key) || Level.NETHER.equals(key) || Level.END.equals(key)) {
+            MaidSpellMod.LOGGER.warn("Refusing to unload vanilla dimension: {}", key.location());
+            return;
+        }
+
+        ServerLevel level = levels.get(key);
+        if (level == null) {
+            return;
+        }
+        if (!level.players().isEmpty()) {
+            MaidSpellMod.LOGGER.warn("Skipping unload for dimension {} because {} player(s) are still inside",
+                    key.location(), level.players().size());
+            return;
+        }
+
         try {
-            ServerLevel level = levels.remove(key);
-            if (level != null) {
-                MaidSpellMod.LOGGER.info("Removed dimension: {}", key.location());
+            // 先释放结构票据并清理 RetreatManager 注册表，再执行保存与关闭
+            RetreatManager.unregisterDimension(key);
+
+            try {
+                level.save(null, true, false);
+            } catch (Exception e) {
+                MaidSpellMod.LOGGER.error("Failed to save dimension {} before unload", key.location(), e);
             }
+
+            MinecraftForge.EVENT_BUS.post(new LevelEvent.Unload(level));
+
+            synchronized (this.levels) {
+                levels.remove(key, level);
+                this.maidspell$cachedOverworld = levels.get(Level.OVERWORLD);
+                this.maidspell$offThreadLevelsView = Map.copyOf(levels);
+            }
+
+            try {
+                level.close();
+            } catch (IOException e) {
+                MaidSpellMod.LOGGER.error("Failed to close level resources for dimension: {}", key.location(), e);
+            }
+
+            maidspell$markWorldsDirty(server);
+            MaidSpellMod.LOGGER.info("Successfully unloaded and closed dimension: {}", key.location());
         } catch (Exception e) {
             MaidSpellMod.LOGGER.error("Failed to remove dimension: {}", key.location(), e);
         }

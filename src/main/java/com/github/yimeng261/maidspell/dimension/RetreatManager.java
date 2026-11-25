@@ -253,6 +253,18 @@ public class RetreatManager {
         generatedDimensions.remove(key);
         pendingGenerations.remove(key);
 
+        String dimId = key.location().toString();
+        String dimSearchPrefix = dimId + ":";
+        for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
+            String searchKey = entry.getKey();
+            if (searchKey.equals(dimId) || searchKey.startsWith(dimSearchPrefix)) {
+                StructureSearchWorker worker = entry.getValue();
+                if (ongoingSearches.remove(searchKey, worker) && worker != null) {
+                    worker.cancel();
+                }
+            }
+        }
+
         structureCache.keySet().removeIf(cacheKey -> cacheKey.dimension().equals(key));
         playerRetreats.entrySet().removeIf(entry -> entry.getValue().dimension().equals(key));
 
@@ -283,6 +295,34 @@ public class RetreatManager {
         String dimPrefix = key.location() + "@";
         HiddenRetreatStructure.cleanupProcessedStructures(dimPrefix);
         MaidSpellMod.LOGGER.debug("Unregistered dimension: {}", key.location());
+    }
+
+    /**
+     * 判断指定归隐维度当前是否仍有正在进行的结构搜索、待完成生成或活跃临时票据。
+     */
+    public static boolean hasActiveWorkInDimension(ResourceKey<Level> key, long currentServerTick) {
+        if (key == null) {
+            return false;
+        }
+        if (pendingGenerations.contains(key)) {
+            return true;
+        }
+        String dimId = key.location().toString();
+        String dimSearchPrefix = dimId + ":";
+        for (String searchKey : ongoingSearches.keySet()) {
+            if (searchKey.equals(dimId) || searchKey.startsWith(dimSearchPrefix)) {
+                return true;
+            }
+        }
+        Map<ChunkPos, Long> tickets = activeStructureTickets.get(key);
+        if (tickets != null && !tickets.isEmpty()) {
+            pruneExpiredTicketEntries(tickets, currentServerTick);
+            if (!tickets.isEmpty()) {
+                return true;
+            }
+            activeStructureTickets.remove(key, tickets);
+        }
+        return false;
     }
 
     // ========== 搜索信号量 ==========

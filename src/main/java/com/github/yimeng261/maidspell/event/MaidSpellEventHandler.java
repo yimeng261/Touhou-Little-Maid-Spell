@@ -104,23 +104,33 @@ public class MaidSpellEventHandler {
             event.setCanceled(true);
             return;
         }
-        if (entity instanceof EntityMaid maid && !event.getLevel().isClientSide()) {
-            // Chunk loading may post this event off the server thread.
-            maid.getServer().execute(() -> MaidOriginData.maintainPresetEffects(maid));
-
-            if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
-                ChunkLoadingManager.getCurrentServer().execute(()->{
-                    if (maid.isAddedToWorld()) MaidHardRemovalProtection.rememberIfProtected(maid);
-                    ChunkLoadingManager.enableChunkLoading(maid);
-                });
+        if (entity instanceof EntityMaid maid && event.getLevel() instanceof ServerLevel serverLevel) {
+            MinecraftServer server = serverLevel.getServer();
+            if (server == null) {
+                return;
             }
+            // Chunk loading may post EntityJoinLevelEvent off the server thread;
+            // keep all attribute, spell manager, and chunk-loading mutations on the main server thread.
+            server.execute(() -> {
+                if (maid.isRemoved() || maid.level() != serverLevel) {
+                    return;
+                }
+                MaidOriginData.maintainPresetEffects(maid);
 
-            SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
-            manager.onMaidJoin(maid);
+                if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
+                    if (maid.isAddedToWorld()) {
+                        MaidHardRemovalProtection.rememberIfProtected(maid);
+                    }
+                    ChunkLoadingManager.enableChunkLoading(maid);
+                }
 
-            Global.updateMaidInfo(maid,true);
+                SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
+                manager.onMaidJoin(maid);
 
-            addStepHeightToMaid(maid);
+                Global.updateMaidInfo(maid, true);
+
+                addStepHeightToMaid(maid);
+            });
         }
     }
 

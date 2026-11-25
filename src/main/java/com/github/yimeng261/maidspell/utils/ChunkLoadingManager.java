@@ -404,6 +404,54 @@ public class ChunkLoadingManager {
         return activeServer;
     }
 
+    /**
+     * 检查指定维度是否存在活跃的、持久化的或正在恢复/预加载的锚定女仆区块。
+     * 用于阻止空闲私人归隐维度在存在锚定女仆时被提前卸载回收。
+     */
+    public static boolean hasAnchoredMaidsInDimension(ResourceKey<Level> dimension) {
+        if (dimension == null) {
+            return false;
+        }
+        for (ChunkKey key : activeChunkAnchors.keySet()) {
+            if (dimension.equals(key.dimension())) {
+                return true;
+            }
+        }
+        for (Set<ChunkKey> chunks : maidChunkPositions.values()) {
+            for (ChunkKey key : chunks) {
+                if (dimension.equals(key.dimension())) {
+                    return true;
+                }
+            }
+        }
+        for (PendingKey key : restoreRequests.keySet()) {
+            if (dimension.equals(key.chunkKey().dimension())) {
+                return true;
+            }
+        }
+        for (PendingKey key : pendingLevelRequests.keySet()) {
+            if (dimension.equals(key.chunkKey().dimension())) {
+                return true;
+            }
+        }
+        for (PendingKey key : provisionalTickets.keySet()) {
+            if (dimension.equals(key.chunkKey().dimension())) {
+                return true;
+            }
+        }
+        for (PendingKey key : teleportPreloads.keySet()) {
+            if (dimension.equals(key.chunkKey().dimension())) {
+                return true;
+            }
+        }
+        for (PendingKey key : recoveryRetries.keySet()) {
+            if (dimension.equals(key.chunkKey().dimension())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ===== 私有辅助方法 =====
     private static boolean performChunkOperationOnServer(MinecraftServer server, UUID maidId, ChunkKey info,
                                                          boolean enable) {
