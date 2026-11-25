@@ -169,9 +169,12 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     /** 誓约进度、计时、信物和玩家身份必须落 NBT，避免中途卸载后丢失进度。 */
     private static final String VOW_STAGE_TAG = "WinefoxVowStage";
     private static final String VOW_TICKS_TAG = "WinefoxVowTicks";
+    /** 旧版存在实体上的誓约标志，仅保留用于向对应玩家 NBT 迁移。 */
     private static final String VOW_SEALED_TAG = "WinefoxVowSealed";
     private static final String VOW_CHARM_TAG = "WinefoxVowCharmGiven";
+    private static final String VOW_CHARM_PENDING_TAG = "WinefoxVowCharmPending";
     private static final String VOW_PLAYER_TAG = "WinefoxVowPlayer";
+    private static final String LEGACY_VOW_PLAYER_TAG = "WinefoxLegacyVowPlayer";
     private static final String VOW_PER_PLAYER_TAG = "WinefoxVowPerPlayer";
 
     /** 常规胜利次数落 NBT；旧存档缺键时从零开始。 */
@@ -417,12 +420,16 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      * 那整条 {@code serverAiStep} 都不跑，而这个倒计时必须走 —— 与 {@link #challengeStartTicks} 同一个理由。
      */
     private int vowTicks;
-    /** 誓约已成（第二次右击那一下）。不可撤销，也是「已缔结了誓约」那句提示的唯一依据。 */
-    private boolean vowSealed;
-    /** 魂符已经交出去过。挡住读档补挂 {@code vow_2} 时又重放一次第 120t 那一发。 */
+    /** 旧存档遗留在实体上的已缔结誓约状态，仅在对应玩家交互时迁移到玩家持久化进度。 */
+    private boolean legacyVowSealed;
+    @Nullable
+    private UUID legacyVowPlayerId;
+    /** 本次誓约仪式的魂符已经交出去过。挡住读档补挂 {@code vow_2} 时又重放一次第 120t 那一发。 */
     private boolean vowCharmGiven;
+    /** 本次 {@code vow_2} 是否已在开始时把待发放魂符标记写入玩家 NBT，防止中途重登重复发奖。 */
+    private boolean vowCharmMarkedPending;
     /**
-     * 第二问是谁点出来的 —— 魂符要交到他手上。
+     * 当前正在进行誓约仪式的玩家 —— 用于防止多人互相顶掉流程，并在第 120t 发放魂符。
      *
      * <p>落 NBT 而不是只留在内存：第 120t 那一发是个延迟任务，中间隔着一整个区块卸载窗口，
      * 读档之后还要知道该给谁。空着时 {@link #throwVowCharm} 直接放弃，不会发给路人。
@@ -2612,12 +2619,13 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         if (!this.level().isClientSide) {
+            this.migrateLegacyVowSealed(player);
             Component line;
             if (player.getUUID().equals(this.postVictoryChatPlayerId)) {
                 line = WinefoxDialogue.postVictoryChatLine();
                 this.postVictoryChatPlayerId = null;
-            } else if (this.vowSealed) {
-                // 誓约已成之后她换了个语气说话：闲谈那一池让位给新台词。
+            } else if (WinefoxChallengeProgress.hasSealedVow(player)) {
+                // 誓约已成之后她换了个语气说话：闲谈那一池让位给新台词（按玩家独立判断）。
                 // 排在 postVictoryChatPlayerId 之后 —— 那一条是"刚打完还没回过味来"的一次性话，
                 // 该先说掉；两者本来也不冲突，谁先点谁先听到。
                 line = WinefoxDialogue.tamedChatLine();
@@ -2634,15 +2642,16 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     // ==================== 归星与第一次驯服 ====================
 
-    /** 处理归星右击：检查胜利资格，推进誓约阶段，并在动作栏提示结果。 */
+    /** 处理归星右击：检查玩家独立誓约进度，推进誓约阶段，并在动作栏提示结果。 */
     private void handleReturningStar(Player player, ItemStack held) {
-        if (this.vowSealed) {
-            this.hint(player, "entity.touhou_little_maid_spell.stellar_witch.vow_already_bound");
-            return;
-        }
         this.migrateLegacyVowProgress(player);
+        this.migrateLegacyVowSealed(player);
         if (player instanceof ServerPlayer serverPlayer) {
             WinefoxProgressSyncEvents.sync(serverPlayer);
+        }
+        if (WinefoxChallengeProgress.hasSealedVow(player)) {
+            this.hint(player, "entity.touhou_little_maid_spell.stellar_witch.vow_already_bound");
+            return;
         }
         if (!WinefoxVowProgress.isReady(player)) {
             this.hint(player, WinefoxVowProgress.actionBar(
@@ -2652,13 +2661,14 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         if (this.vowStage == VOW_STAGE_IDLE) {
-            this.startVowFirst();
+            this.startVowFirst(player);
             return;
         }
-        if (this.vowStage == VOW_STAGE_FIRST) {
+        if (this.vowStage == VOW_STAGE_FIRST
+                && (this.vowPlayerId == null || this.vowPlayerId.equals(player.getUUID()))) {
             this.startVowSecond(player, held);
         }
-        // 第二问正在演：那 9 秒里再点几下都不作数，道具也不会被多扣一枚。
+        // 第二问正在演，或正在响应另一位玩家的誓约仪式：期间再点几下都不作数，道具也不会被扣。
     }
 
     /** 一句落到屏幕中下方的提示，见 {@link #handleReturningStar}。 */
@@ -2679,8 +2689,24 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.vowPerPlayer = true;
     }
 
+    /** 将旧存档写在实体上的誓约状态迁移到原缔约玩家自身，避免多人服首位玩家锁死其他玩家。 */
+    private void migrateLegacyVowSealed(@Nullable Player player) {
+        if (!this.legacyVowSealed || player == null) {
+            return;
+        }
+        if (this.legacyVowPlayerId != null && this.legacyVowPlayerId.equals(player.getUUID())) {
+            WinefoxChallengeProgress.markVowSealed(player);
+            this.legacyVowSealed = false;
+            this.legacyVowPlayerId = null;
+            if (player instanceof ServerPlayer serverPlayer) {
+                WinefoxProgressSyncEvents.sync(serverPlayer);
+            }
+        }
+    }
+
     /** 第一问保持坐姿并启动 vow_1；计时由 aiStep 推进。 */
-    private void startVowFirst() {
+    private void startVowFirst(Player player) {
+        this.vowPlayerId = player.getUUID();
         this.vowStage = VOW_STAGE_FIRST;
         this.vowTicks = WinefoxAction.VOW_1.durationTicks();
         this.beginAction(WinefoxAction.VOW_1);
@@ -2690,26 +2716,30 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * 第二问：收下那枚「归星」、起 {@code vow_2}，誓约当场成立，魂符在第 120t 交出去。
+     * 第二问：收下那枚「归星」、起 {@code vow_2}，誓约当场落入玩家进度，魂符在第 120t 交出去。
      *
-     * <p>誓约在<b>这一下</b>就落定（{@link #vowSealed}），不等 9 秒演完：道具已经付了，
-     * 后面那段表演只是把她说过的话演出来，中途被打断（普通生物偷袭、管理员指令）
-     * 不该让玩家再掏一枚归星。
+     * <p>誓约与待发放标记在<b>这一下</b>就落到玩家持久化数据里，不等 9 秒演完：道具已经付了，
+     * 后面那段表演只是把她说过的话演出来，中途被打断或下线也不该让玩家白掏一枚归星。
      *
      * <p>只有从第一问的窗口里才进得来，所以这里不再查胜利场次。
      */
     private void startVowSecond(Player player, ItemStack held) {
-        this.vowSealed = true;
+        WinefoxChallengeProgress.markVowSealed(player);
+        WinefoxChallengeProgress.markPendingVowCharm(player);
         this.vowCharmGiven = false;
+        this.vowCharmMarkedPending = true;
         this.vowPlayerId = player.getUUID();
         this.vowStage = VOW_STAGE_SECOND;
         this.vowTicks = WinefoxAction.VOW_2.durationTicks();
         this.beginAction(WinefoxAction.VOW_2);
         this.speakDialogue(WinefoxDialogue.vowSecondLines(), VOW_DIALOGUE_INTERVAL_TICKS);
-        // 排在最后：上面几句都只是内存与同步写，不会失败；道具扣掉之后再出事，
-        // 玩家至少已经拿到了誓约（vowSealed 与 vowPlayerId 都落 NBT）。
+        // 排在最后：上面几句都只是内存与玩家持久化写，不会失败；道具扣掉之后再出事，
+        // 玩家至少已经拿到了誓约与待发信物标记。
         // 直接改手里那一份 ItemStack，与日记兑换同一写法：服务端拿到的是背包里那个对象。
         held.shrink(1);
+        if (player instanceof ServerPlayer serverPlayer) {
+            WinefoxProgressSyncEvents.sync(serverPlayer);
+        }
     }
 
     /**
@@ -2718,7 +2748,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      * <p>只认「还坐在秋千上」这一种。她要是被拖进战斗（普通生物偷袭、玩家递上短剑），
      * 遭遇状态就离开了 {@code SEATED}，整段誓约当场作废 —— 不然一段 15 秒的循环动画会跟着她
      * 一起飞进战场，而 {@code magic_casting} 通道那时正该让给施法。
-     * 作废<b>不撤销</b> {@link #vowSealed}：第二问那一枚道具已经花掉了。
+     * 作废<b>不撤销</b>玩家已落盘的誓约状态：第二问那一枚道具已经花掉了。
      */
     private void tickVow() {
         if (this.vowStage == VOW_STAGE_IDLE) {
@@ -2733,7 +2763,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
         // 第一问的 15 秒窗口到此为止：她收回这番心意，动作停掉（循环动画只有从 CASTING 落到 NONE
         // 才停得住，见 WinefoxActionAnimationProvider），玩家可以重新递一枚归星再来一次。
-        // 第二问演完则什么都不必做：vowSealed 早在第二次右击那一下就落下了。
+        // 第二问演完则什么都不必做：誓约早在第二次右击那一下就写入玩家进度了。
         this.cancelVow();
     }
 
@@ -2744,11 +2774,14 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
         // 第二问被打断在第 120t 之前的话，魂符还没交出去，而道具早就扣了 —— 由这里补上，
         // 不然玩家会为一枚根本没到手的魂符白掏一枚归星。已经交过就什么都不做（vowCharmGiven 拦着）。
-        if (this.vowSealed && !this.vowCharmGiven) {
+        if (this.vowStage == VOW_STAGE_SECOND && !this.vowCharmGiven) {
             this.throwVowCharm();
         }
         this.vowStage = VOW_STAGE_IDLE;
         this.vowTicks = 0;
+        this.vowCharmGiven = false;
+        this.vowCharmMarkedPending = false;
+        this.vowPlayerId = null;
         // 只收自己那两条轨道：被邀战顶掉时当前动作已经是 curtsy_combat，收错了就把开场行礼也掐了。
         WinefoxAction action = this.currentAction();
         if (action == WinefoxAction.VOW_1 || action == WinefoxAction.VOW_2) {
@@ -2773,8 +2806,21 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         this.vowCharmGiven = true;
-        // 先将待发放标记落盘到玩家 NBT：若 12 tick 延迟窗口内玩家下线或停服，重登时由登录事件补发，避免永久丢奖。
-        WinefoxChallengeProgress.markPendingVowCharm(initialReceiver);
+        if (this.vowCharmMarkedPending) {
+            // startVowSecond 已落盘待发标记；若玩家中途重登已提前补发，这里不再重复发放。
+            if (!WinefoxChallengeProgress.hasPendingVowCharm(initialReceiver)) {
+                return;
+            }
+        } else {
+            // 兼容旧存档在 vow_2 演出中途重载：补齐玩家侧誓约与待发放标记。
+            WinefoxChallengeProgress.markVowSealed(initialReceiver);
+            WinefoxChallengeProgress.markPendingVowCharm(initialReceiver);
+            if (this.legacyVowSealed && playerId.equals(this.legacyVowPlayerId)) {
+                this.legacyVowSealed = false;
+                this.legacyVowPlayerId = null;
+            }
+            WinefoxProgressSyncEvents.sync(initialReceiver);
+        }
         // 出手的观感：信物从她手边飞出，散一段星尘；到手时在玩家身上再补一次。
         serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(0.8D), this.getZ(),
             12, 0.25D, 0.25D, 0.25D, 0.02D);
@@ -3636,6 +3682,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             this.postVictoryChatPlayerId = this.challengerId;
             WinefoxChallengeProgress.markDefeated(challenger);
             this.migrateLegacyVowProgress(challenger);
+            this.migrateLegacyVowSealed(challenger);
         }
         this.maidspell$setEncounterState(WinefoxEncounterState.DEFEATED);
         // 她打输了 —— 与「玩家打输」那一路各放一次提示音，见 playCombatEndCue。
@@ -4652,8 +4699,12 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         tag.putBoolean(VOW_PER_PLAYER_TAG, this.vowPerPlayer);
         tag.putInt(VOW_STAGE_TAG, this.vowStage);
         tag.putInt(VOW_TICKS_TAG, this.vowTicks);
-        tag.putBoolean(VOW_SEALED_TAG, this.vowSealed);
+        tag.putBoolean(VOW_SEALED_TAG, this.legacyVowSealed);
+        if (this.legacyVowSealed && this.legacyVowPlayerId != null) {
+            tag.putUUID(LEGACY_VOW_PLAYER_TAG, this.legacyVowPlayerId);
+        }
         tag.putBoolean(VOW_CHARM_TAG, this.vowCharmGiven);
+        tag.putBoolean(VOW_CHARM_PENDING_TAG, this.vowCharmMarkedPending);
         if (this.vowPlayerId != null) {
             tag.putUUID(VOW_PLAYER_TAG, this.vowPlayerId);
         }
@@ -4757,9 +4808,13 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.playerWinCount = tag.getInt(PLAYER_WIN_COUNT_TAG);
         this.soloWinAfterRequiredWins = tag.getBoolean(SOLO_WIN_AFTER_REQUIRED_WINS_TAG);
         this.vowPerPlayer = tag.getBoolean(VOW_PER_PLAYER_TAG);
-        this.vowSealed = tag.getBoolean(VOW_SEALED_TAG);
+        this.legacyVowSealed = tag.getBoolean(VOW_SEALED_TAG);
+        UUID storedVowPlayer = tag.hasUUID(VOW_PLAYER_TAG) ? tag.getUUID(VOW_PLAYER_TAG) : null;
+        this.legacyVowPlayerId = tag.hasUUID(LEGACY_VOW_PLAYER_TAG)
+            ? tag.getUUID(LEGACY_VOW_PLAYER_TAG)
+            : (this.legacyVowSealed ? storedVowPlayer : null);
         this.vowCharmGiven = tag.getBoolean(VOW_CHARM_TAG);
-        this.vowPlayerId = tag.hasUUID(VOW_PLAYER_TAG) ? tag.getUUID(VOW_PLAYER_TAG) : null;
+        this.vowCharmMarkedPending = tag.getBoolean(VOW_CHARM_PENDING_TAG);
         // 演出进行到一半被卸载的，这里按剩下的 tick 接着演：倒计时是服务端权威，动画是同步值。
         // 越界、或者读档时窗口已经走完，都收敛成「没在演」—— 下面补挂动画的分支就不会再起动作。
         int storedVowStage = tag.getInt(VOW_STAGE_TAG);
@@ -4769,6 +4824,11 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             ? storedVowStage : VOW_STAGE_IDLE;
         if (this.vowStage == VOW_STAGE_IDLE) {
             this.vowTicks = 0;
+            this.vowCharmGiven = false;
+            this.vowCharmMarkedPending = false;
+            this.vowPlayerId = null;
+        } else {
+            this.vowPlayerId = storedVowPlayer;
         }
         this.hasStartedChallenge = tag.getBoolean("WinefoxHasStartedChallenge");
         this.challengeStartTicks = tag.getInt("WinefoxChallengeStartTicks");
@@ -5135,7 +5195,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             // 这一行是唯一能一眼看出是场次不够、还是誓约早就成了的地方。
             + " wins=" + this.playerWinCount + "/" + WinefoxVowProgress.REQUIRED_WINS
             + " soloWin=" + this.soloWinAfterRequiredWins
-            + " vow=" + this.vowStage + (this.vowSealed ? "(sealed)" : "")
+            + " vow=" + this.vowStage + (this.legacyVowSealed ? "(legacySealed)" : "")
             + " vowTicks=" + this.vowTicks
             + " movement=" + this.maidspell$movementStatus());
     }

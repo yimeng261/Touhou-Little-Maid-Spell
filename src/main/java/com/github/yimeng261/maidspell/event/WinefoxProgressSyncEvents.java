@@ -70,7 +70,8 @@ public final class WinefoxProgressSyncEvents {
             PacketDistributor.PLAYER.with(() -> player),
             new WinefoxProgressMessage(
                 WinefoxChallengeProgress.getWins(player),
-                WinefoxChallengeProgress.hasSoloWin(player))
+                WinefoxChallengeProgress.hasSoloWin(player),
+                WinefoxChallengeProgress.hasSealedVow(player))
         );
     }
 }

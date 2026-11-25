@@ -5,6 +5,7 @@ import com.github.yimeng261.maidspell.client.winefox.WinefoxProgressClientCache;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.winefox.WinefoxVowProgress;
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -27,6 +28,12 @@ public final class WinefoxProgressTooltipEvent {
         int wins = WinefoxProgressClientCache.getWins();
         boolean soloWin = WinefoxProgressClientCache.hasSoloWin();
         event.getToolTip().add(WinefoxVowProgress.progress(wins).withStyle(ChatFormatting.GRAY));
+        if (WinefoxProgressClientCache.hasSealedVow()) {
+            event.getToolTip().add(Component.translatable(
+                "entity.touhou_little_maid_spell.stellar_witch.vow_already_bound")
+                .withStyle(ChatFormatting.GOLD));
+            return;
+        }
         MutableComponent nextStep = WinefoxVowProgress.nextStep(wins, soloWin);
         if (nextStep != null) {
             event.getToolTip().add(nextStep.withStyle(ChatFormatting.LIGHT_PURPLE));

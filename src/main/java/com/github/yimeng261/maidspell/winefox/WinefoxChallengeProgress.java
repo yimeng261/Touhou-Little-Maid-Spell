@@ -29,6 +29,7 @@ public final class WinefoxChallengeProgress {
     public static final String SOLO_TAG = "MaidSpellWinefoxSoloWin";
     public static final String VOID_LESSON_TAG = "MaidSpellWinefoxVoidLessonSeen";
     public static final String PENDING_VOW_CHARM_TAG = "MaidSpellWinefoxPendingVowCharm";
+    public static final String VOW_SEALED_TAG = "MaidSpellWinefoxVowSealed";
 
     private static final Map<UUID, ActiveChallengeRef> ACTIVE_CHALLENGES = new ConcurrentHashMap<>();
 
@@ -75,6 +76,20 @@ public final class WinefoxChallengeProgress {
         }
     }
 
+    public static boolean hasSealedVow(Player player) {
+        return player != null && player.getPersistentData().getBoolean(VOW_SEALED_TAG);
+    }
+
+    public static void markVowSealed(Player player) {
+        if (player != null) {
+            player.getPersistentData().putBoolean(VOW_SEALED_TAG, true);
+        }
+    }
+
+    public static boolean hasPendingVowCharm(Player player) {
+        return player != null && player.getPersistentData().getBoolean(PENDING_VOW_CHARM_TAG);
+    }
+
     public static void copy(Player from, Player to) {
         if (from == null || to == null) {
             return;
@@ -95,6 +110,9 @@ public final class WinefoxChallengeProgress {
         }
         if (source.getBoolean(PENDING_VOW_CHARM_TAG)) {
             target.putBoolean(PENDING_VOW_CHARM_TAG, true);
+        }
+        if (source.getBoolean(VOW_SEALED_TAG)) {
+            target.putBoolean(VOW_SEALED_TAG, true);
         }
     }
 
