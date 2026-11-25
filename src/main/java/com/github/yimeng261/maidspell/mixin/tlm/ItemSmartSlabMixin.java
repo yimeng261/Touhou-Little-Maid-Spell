@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.mixin.tlm;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.item.AbstractStoreMaidItem;
+import com.github.tartaricacid.touhoulittlemaid.item.ItemPhoto;
 import com.github.tartaricacid.touhoulittlemaid.item.ItemSmartSlab;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -15,13 +16,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 魂符放出女仆：女仆没能进入世界时不清空魂符，放出成功时为新实例登记锚定保护。
- * 放出逻辑在魂符与照片共用的父类里，这里只处理魂符。
+ * 魂符与照片放出女仆：女仆没能进入世界时不消耗魂符或照片，放出成功时为新实例登记锚定保护。
+ * 放出逻辑在两者共用的父类里，其他子类不经过这里。
  */
 @Mixin(value = AbstractStoreMaidItem.class, remap = false)
 public abstract class ItemSmartSlabMixin {
@@ -31,7 +33,7 @@ public abstract class ItemSmartSlabMixin {
                                                  @Share("maidspell$slabReleased") LocalBooleanRef released) {
         boolean added = original.call(level, entity);
         released.set(added);
-        if (added && (Object) this instanceof ItemSmartSlab && entity instanceof EntityMaid maid) {
+        if (added && maidspell$isSlabOrPhoto() && entity instanceof EntityMaid maid) {
             MaidHardRemovalProtection.rememberIfProtected(maid);
         }
         return added;
@@ -42,8 +44,13 @@ public abstract class ItemSmartSlabMixin {
     private void maidspell$keepSlabWhenJoinFails(UseOnContext context, Player player, Level level, EntityMaid maid,
                                                 Runnable consumer, CallbackInfoReturnable<InteractionResult> cir,
                                                 @Share("maidspell$slabReleased") LocalBooleanRef released) {
-        if ((Object) this instanceof ItemSmartSlab && level instanceof ServerLevel && !released.get()) {
+        if (maidspell$isSlabOrPhoto() && level instanceof ServerLevel && !released.get()) {
             cir.setReturnValue(InteractionResult.FAIL);
         }
+    }
+
+    @Unique
+    private boolean maidspell$isSlabOrPhoto() {
+        return (Object) this instanceof ItemSmartSlab || (Object) this instanceof ItemPhoto;
     }
 }
