@@ -150,22 +150,25 @@ public class HiddenRetreatStructure extends Structure {
             }
         }
 
-        // 共享模式：addReference 标记结构为"已定位"，防止重复搜索到
-        if (!Config.enablePrivateDimensions) {
-            // 通过当前装饰区块的 STRUCTURE_REFERENCES 回溯到 StructureStart 所在区块
-            // pChunkPos 是 placeInChunk 传入的当前装饰区块，其引用链一定在 WorldGenRegion 内
-            for (StructureStart start : pStructureManager.startsForStructure(
-                    SectionPos.bottomOf(pLevel.getChunk(pChunkPos.x, pChunkPos.z)), this)) {
-                if (start.isValid() && start.canBeReferenced()) {
+        // 通过当前装饰区块的 STRUCTURE_REFERENCES 回溯到 StructureStart 所在区块
+        // pChunkPos 是 placeInChunk 传入的当前装饰区块，其引用链一定在 WorldGenRegion 内
+        ChunkPos startChunkPos = null;
+        for (StructureStart start : pStructureManager.startsForStructure(
+                SectionPos.bottomOf(pLevel.getChunk(pChunkPos.x, pChunkPos.z)), this)) {
+            if (start.isValid()) {
+                startChunkPos = start.getChunkPos();
+                // 共享模式：addReference 标记结构为"已定位"，防止重复搜索到
+                if (!Config.enablePrivateDimensions && start.canBeReferenced()) {
                     pStructureManager.addReference(start);
-                    break;
                 }
+                break;
             }
         }
 
         // afterPlace may run on a worldgen worker. SavedData and chunk tickets belong to the server thread.
         MinecraftServer server = serverLevel.getServer();
         UUID ownerToPersist = privateRetreatOwner;
+        ChunkPos releaseStartChunk = startChunkPos;
         server.execute(() -> {
             if (server.getLevel(dimKey) != serverLevel) {
                 return;
@@ -173,7 +176,7 @@ public class HiddenRetreatStructure extends Structure {
             if (ownerToPersist != null) {
                 RetreatDimensionData.get(server).markStructureGenerated(ownerToPersist);
             }
-            RetreatManager.unforceLoadStructureChunks(dimKey, structureCenter);
+            RetreatManager.unforceLoadStructureChunks(serverLevel, releaseStartChunk, structureBounds);
         });
     }
 

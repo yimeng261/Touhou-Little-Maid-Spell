@@ -13,15 +13,20 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -67,9 +72,22 @@ public class RetreatManager {
     private static final Map<StructureCacheKey, CacheEntry> structureCache = new ConcurrentHashMap<>();
 
     /**
-     * 强制加载的结构区块：维度 ResourceKey → 区块位置集合
+     * 结构生成临时区域票据配置：非持久化且带自动过期，避免写入 chunks.dat 造成永久泄漏。
+     * distance = 3 在 5x5 范围内达到 TICKING、7x7 范围内达到 FULL，足以触发结构装饰与 afterPlace。
      */
-    private static final Map<ResourceKey<Level>, Set<ChunkPos>> forceLoadedChunks = new ConcurrentHashMap<>();
+    private static final int STRUCTURE_TICKET_TIMEOUT_TICKS = 30 * 20;
+    private static final int STRUCTURE_TICKET_DISTANCE = 3;
+    private static final boolean STRUCTURE_TICKET_FORCE_TICKS = false;
+    private static final int STRUCTURE_RELEASE_FALLBACK_RADIUS = 2;
+    private static final TicketType<ChunkPos> STRUCTURE_TICKET_TYPE = TicketType.create(
+            "maidspell_retreat_structure",
+            Comparator.comparingLong(ChunkPos::toLong),
+            STRUCTURE_TICKET_TIMEOUT_TICKS);
+
+    /**
+     * 当前活跃的结构临时加载票据：维度 ResourceKey → (票据中心区块 → 预期过期服务器 tick)
+     */
+    private static final Map<ResourceKey<Level>, Map<ChunkPos, Long>> activeStructureTickets = new ConcurrentHashMap<>();
 
     /**
      * 结构搜索信号量（计数器）。
@@ -182,37 +200,31 @@ public class RetreatManager {
         }
 
         int released = 0;
-        for (Map.Entry<ResourceKey<Level>, Set<ChunkPos>> entry : forceLoadedChunks.entrySet()) {
+        for (Map.Entry<ResourceKey<Level>, Map<ChunkPos, Long>> entry : activeStructureTickets.entrySet()) {
             ResourceKey<Level> dimensionKey = entry.getKey();
             try {
-                ServerLevel level = server.getLevel(dimensionKey);
+                ServerLevel level = resolveLevel(server, dimensionKey);
                 if (level == null) {
-                    ServerLevel registeredLevel = dimensionRegistry.get(dimensionKey);
-                    if (registeredLevel != null && registeredLevel.getServer() == server) {
-                        level = registeredLevel;
-                    }
-                }
-                if (level == null) {
-                    MaidSpellMod.LOGGER.warn("无法在停服时释放归隐之地强加载区块，维度不存在: {}",
+                    MaidSpellMod.LOGGER.warn("无法在停服时释放归隐之地结构临时票据，维度不存在: {}",
                             dimensionKey.location());
                     continue;
                 }
 
-                for (ChunkPos chunkPos : entry.getValue()) {
+                for (ChunkPos ticketCenter : entry.getValue().keySet()) {
                     try {
-                        level.setChunkForced(chunkPos.x, chunkPos.z, false);
+                        removeStructureTicket(level, ticketCenter);
                         released++;
                     } catch (Exception e) {
-                        MaidSpellMod.LOGGER.error("释放归隐之地强加载区块失败: dimension={}, chunk={}",
-                                dimensionKey.location(), chunkPos, e);
+                        MaidSpellMod.LOGGER.error("释放归隐之地结构临时票据失败: dimension={}, chunk={}",
+                                dimensionKey.location(), ticketCenter, e);
                     }
                 }
             } catch (Exception e) {
-                MaidSpellMod.LOGGER.error("释放归隐之地维度强加载状态失败: {}", dimensionKey.location(), e);
+                MaidSpellMod.LOGGER.error("释放归隐之地维度临时票据状态失败: {}", dimensionKey.location(), e);
             }
         }
-        forceLoadedChunks.clear();
-        MaidSpellMod.LOGGER.info("停服时释放了 {} 个归隐之地强加载区块", released);
+        activeStructureTickets.clear();
+        MaidSpellMod.LOGGER.info("停服时释放了 {} 个归隐之地结构临时票据", released);
     }
 
     private static void clearAll() {
@@ -223,7 +235,7 @@ public class RetreatManager {
         structureCache.clear();
         ongoingSearches.clear();
         sharedSearchQueue.clear();
-        forceLoadedChunks.clear();
+        activeStructureTickets.clear();
         cachedStructureSet = null;
         searchingCounter.set(0);
         generatedStructurePositions.clear();
@@ -237,20 +249,31 @@ public class RetreatManager {
     }
 
     public static void unregisterDimension(ResourceKey<Level> key) {
-        ServerLevel level = dimensionRegistry.remove(key);
+        ServerLevel removedLevel = dimensionRegistry.remove(key);
         generatedDimensions.remove(key);
         pendingGenerations.remove(key);
 
         structureCache.keySet().removeIf(cacheKey -> cacheKey.dimension().equals(key));
         playerRetreats.entrySet().removeIf(entry -> entry.getValue().dimension().equals(key));
 
-        // 清理强制加载的区块
-        Set<ChunkPos> forcedChunks = forceLoadedChunks.remove(key);
-        if (forcedChunks != null && level != null) {
-            for (ChunkPos chunkPos : forcedChunks) {
-                level.setChunkForced(chunkPos.x, chunkPos.z, false);
+        // 清理该维度的结构临时加载票据
+        Map<ChunkPos, Long> tickets = activeStructureTickets.remove(key);
+        if (tickets != null && !tickets.isEmpty()) {
+            ServerLevel level = removedLevel != null ? removedLevel : resolveLevel(ServerLifecycleHooks.getCurrentServer(), key);
+            if (level != null) {
+                Runnable releaseTask = () -> {
+                    for (ChunkPos ticketCenter : tickets.keySet()) {
+                        removeStructureTicket(level, ticketCenter);
+                    }
+                    MaidSpellMod.LOGGER.info("清理维度结构临时票据 - 维度: {}, 数量: {}", key.location(), tickets.size());
+                };
+                MinecraftServer server = level.getServer();
+                if (server.isSameThread()) {
+                    releaseTask.run();
+                } else {
+                    server.execute(releaseTask);
+                }
             }
-            MaidSpellMod.LOGGER.info("清理维度强制加载区块 - 维度: {}, 数量: {}", key.location(), forcedChunks.size());
         }
 
         // 清理已生成结构位置缓存
@@ -585,75 +608,163 @@ public class RetreatManager {
     }
 
     /**
-     * 强制加载结构所在区块，触发结构生成。
+     * 为结构所在区块添加带 TTL 的非持久化临时区域票据，触发结构完整生成。
+     * 不再写入 vanilla ForcedChunksSavedData，即使 afterPlace 未再触发或服务器异常退出也会自动释放。
      */
-    public static void forceLoadStructureChunks(ServerLevel level, BlockPos structureCenter) {
-        ChunkPos centerChunk = new ChunkPos(structureCenter);
-        ResourceKey<Level> dimKey = level.dimension();
-
-        int loadRadius = 2;
-        Set<ChunkPos> forcedChunks = forceLoadedChunks.computeIfAbsent(
-                dimKey, k -> ConcurrentHashMap.newKeySet());
-
-        int newlyForced = 0;
-        int alreadyForced = 0;
-
-        for (int dx = -loadRadius; dx <= loadRadius; dx++) {
-            for (int dz = -loadRadius; dz <= loadRadius; dz++) {
-                ChunkPos chunkPos = new ChunkPos(centerChunk.x + dx, centerChunk.z + dz);
-
-                if (level.getForcedChunks().contains(chunkPos.toLong())) {
-                    alreadyForced++;
-                    continue;
-                }
-
-                boolean success = level.setChunkForced(chunkPos.x, chunkPos.z, true);
-                if (success) {
-                    forcedChunks.add(chunkPos);
-                    newlyForced++;
-                }
-            }
+    public static void forceLoadStructureChunks(ServerLevel level, BlockPos structureOrigin) {
+        if (level == null || structureOrigin == null) {
+            return;
+        }
+        MinecraftServer server = level.getServer();
+        if (!server.isSameThread()) {
+            server.execute(() -> forceLoadStructureChunks(level, structureOrigin));
+            return;
         }
 
-        MaidSpellMod.LOGGER.info("强制加载结构区块 - 中心: {}, 范围: {}x{}, 新加载: {}, 已加载: {}, 总计: {}",
-                centerChunk, loadRadius * 2 + 1, loadRadius * 2 + 1, newlyForced, alreadyForced,
-                (loadRadius * 2 + 1) * (loadRadius * 2 + 1));
+        ResourceKey<Level> dimKey = level.dimension();
+        if (server.getLevel(dimKey) != level) {
+            return;
+        }
+
+        ChunkPos centerChunk = new ChunkPos(structureOrigin);
+        long nowTick = server.getTickCount();
+        Map<ChunkPos, Long> tickets = activeStructureTickets.computeIfAbsent(dimKey, k -> new ConcurrentHashMap<>());
+        pruneExpiredTicketEntries(tickets, nowTick);
+
+        level.getChunkSource().addRegionTicket(
+                STRUCTURE_TICKET_TYPE,
+                centerChunk,
+                STRUCTURE_TICKET_DISTANCE,
+                centerChunk,
+                STRUCTURE_TICKET_FORCE_TICKS);
+        tickets.put(centerChunk, nowTick + STRUCTURE_TICKET_TIMEOUT_TICKS);
+
+        MaidSpellMod.LOGGER.info("添加结构临时加载票据 - 维度: {}, 中心: {}, 半径: {}, TTL: {}t",
+                dimKey.location(), centerChunk, STRUCTURE_TICKET_DISTANCE, STRUCTURE_TICKET_TIMEOUT_TICKS);
     }
 
     /**
-     * 取消结构区块的强制加载
+     * 取消结构区块的临时加载票据（兼容旧签名，从当前服务器和维度注册表共同解析目标维度）。
      */
     public static void unforceLoadStructureChunks(ResourceKey<Level> dimKey, BlockPos structureCenter) {
-        ServerLevel level = dimensionRegistry.get(dimKey);
+        if (dimKey == null || structureCenter == null) {
+            return;
+        }
+        ServerLevel level = resolveLevel(ServerLifecycleHooks.getCurrentServer(), dimKey);
         if (level == null) {
-            MaidSpellMod.LOGGER.warn("取消强制加载失败：维度未注册 - {}", dimKey);
+            MaidSpellMod.LOGGER.warn("取消结构临时加载失败：维度未加载 - {}", dimKey.location());
             return;
         }
-
-        Set<ChunkPos> forcedChunks = forceLoadedChunks.get(dimKey);
-        if (forcedChunks == null || forcedChunks.isEmpty()) {
-            return;
-        }
-
         ChunkPos centerChunk = new ChunkPos(structureCenter);
-        int loadRadius = 2;
-        int unforced = 0;
+        unforceLoadStructureChunks(level, centerChunk, null);
+    }
 
-        for (int dx = -loadRadius; dx <= loadRadius; dx++) {
-            for (int dz = -loadRadius; dz <= loadRadius; dz++) {
-                ChunkPos chunkPos = new ChunkPos(
-                        centerChunk.x + dx,
-                        centerChunk.z + dz
-                );
+    /**
+     * 取消指定结构对应的临时加载票据。
+     * 同时匹配 StructureStart 起点区块与结构外接包围盒（向外扩展 1 区块），避免拼图重心与起点偏移导致的泄漏，
+     * 同时不误伤共享维度中邻近的其他结构票据。
+     */
+    public static void unforceLoadStructureChunks(ServerLevel level,
+                                                  @Nullable ChunkPos structureStartChunk,
+                                                  @Nullable BoundingBox structureBounds) {
+        if (level == null) {
+            return;
+        }
+        MinecraftServer server = level.getServer();
+        if (!server.isSameThread()) {
+            server.execute(() -> unforceLoadStructureChunks(level, structureStartChunk, structureBounds));
+            return;
+        }
 
-                if (forcedChunks.remove(chunkPos)) {
-                    level.setChunkForced(chunkPos.x, chunkPos.z, false);
-                    unforced++;
-                }
+        ResourceKey<Level> dimKey = level.dimension();
+        if (server.getLevel(dimKey) != level) {
+            return;
+        }
+
+        Map<ChunkPos, Long> tickets = activeStructureTickets.get(dimKey);
+        if (tickets == null || tickets.isEmpty()) {
+            return;
+        }
+
+        long nowTick = server.getTickCount();
+        int released = 0;
+        Iterator<Map.Entry<ChunkPos, Long>> iterator = tickets.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<ChunkPos, Long> entry = iterator.next();
+            ChunkPos trackedCenter = entry.getKey();
+            long expiresAtTick = entry.getValue();
+            if (nowTick >= expiresAtTick) {
+                iterator.remove();
+                continue;
+            }
+            if (matchesStructureTicket(trackedCenter, structureStartChunk, structureBounds)) {
+                removeStructureTicket(level, trackedCenter);
+                iterator.remove();
+                released++;
             }
         }
 
-        MaidSpellMod.LOGGER.info("取消强制加载结构区块 - 中心: {}, 取消: {} 个区块", centerChunk, unforced);
+        if (tickets.isEmpty()) {
+            activeStructureTickets.remove(dimKey, tickets);
+        }
+
+        if (released > 0) {
+            MaidSpellMod.LOGGER.info("取消结构临时加载票据 - 维度: {}, 起点: {}, 释放: {} 个",
+                    dimKey.location(), structureStartChunk, released);
+        }
+    }
+
+    private static boolean matchesStructureTicket(ChunkPos trackedCenter,
+                                                  @Nullable ChunkPos structureStartChunk,
+                                                  @Nullable BoundingBox structureBounds) {
+        if (structureStartChunk != null) {
+            if (trackedCenter.equals(structureStartChunk)) {
+                return true;
+            }
+            if (structureBounds == null
+                    && Math.abs(trackedCenter.x - structureStartChunk.x) <= STRUCTURE_RELEASE_FALLBACK_RADIUS
+                    && Math.abs(trackedCenter.z - structureStartChunk.z) <= STRUCTURE_RELEASE_FALLBACK_RADIUS) {
+                return true;
+            }
+        }
+        if (structureBounds != null) {
+            int minChunkX = (structureBounds.minX() >> 4) - 1;
+            int maxChunkX = (structureBounds.maxX() >> 4) + 1;
+            int minChunkZ = (structureBounds.minZ() >> 4) - 1;
+            int maxChunkZ = (structureBounds.maxZ() >> 4) + 1;
+            return trackedCenter.x >= minChunkX && trackedCenter.x <= maxChunkX
+                    && trackedCenter.z >= minChunkZ && trackedCenter.z <= maxChunkZ;
+        }
+        return false;
+    }
+
+    private static void removeStructureTicket(ServerLevel level, ChunkPos centerChunk) {
+        level.getChunkSource().removeRegionTicket(
+                STRUCTURE_TICKET_TYPE,
+                centerChunk,
+                STRUCTURE_TICKET_DISTANCE,
+                centerChunk,
+                STRUCTURE_TICKET_FORCE_TICKS);
+    }
+
+    private static void pruneExpiredTicketEntries(Map<ChunkPos, Long> tickets, long nowTick) {
+        tickets.entrySet().removeIf(entry -> nowTick >= entry.getValue());
+    }
+
+    @Nullable
+    private static ServerLevel resolveLevel(@Nullable MinecraftServer server, ResourceKey<Level> dimensionKey) {
+        if (server != null) {
+            ServerLevel level = server.getLevel(dimensionKey);
+            if (level != null) {
+                return level;
+            }
+            ServerLevel registered = dimensionRegistry.get(dimensionKey);
+            if (registered != null && registered.getServer() == server) {
+                return registered;
+            }
+            return null;
+        }
+        return dimensionRegistry.get(dimensionKey);
     }
 
     @Nullable
