@@ -8,6 +8,7 @@ import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.dimension.RetreatImprintSites;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.mixin.LivingEntityAccessor;
 import com.github.yimeng261.maidspell.item.MaidSpellDataComponents;
@@ -72,6 +73,8 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     private static final long REVIVE_WINDOW_TICKS = 2400L;
     private static final long REVIVE_INVULNERABLE_TICKS = 300L;
     private static final long RETREAT_EXIT_INVULNERABLE_TICKS = 40L;
+    /** 上一刻还在隐世之境拓印核心范围里的佩戴者，离开时据此补一次离开无敌 */
+    private static final Set<UUID> WEARERS_IN_IMPRINT = ConcurrentHashMap.newKeySet();
 
     // ========== 属性修饰符 ResourceLocation ==========
     private static final ResourceLocation DC_HP_ID = ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, "dream_crystal_hp");
@@ -353,6 +356,12 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         }
         long now = PortableTimerMath.overworldGameTime(server);
         migrateLegacyInvulnerableTicks(baubleItem, now);
+        // 拓印核心内的无敌按位置判断，离开范围那一刻才写一次组件，和离开归隐之地一样给 2 秒缓冲
+        if (isInsideRetreatImprint(wearer)) {
+            WEARERS_IN_IMPRINT.add(wearer.getUUID());
+        } else if (WEARERS_IN_IMPRINT.remove(wearer.getUUID())) {
+            extendInvulnerableUntil(baubleItem, PortableTimerMath.saturatingAdd(now, RETREAT_EXIT_INVULNERABLE_TICKS));
+        }
         Long until = baubleItem.get(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_UNTIL);
         if (until != null && now >= until) {
             baubleItem.remove(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_UNTIL);
@@ -412,8 +421,8 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     // ========== 维度特定 Buff ==========
     private void applyDimensionBuffs(LivingEntity maid, ItemStack baubleStack) {
-        // 归隐之地里的无敌由 isInvulnerable 按所在维度判断
-        if (TheRetreatDimension.isInRetreat(maid)) {
+        // 归隐之地和隐世之境拓印核心内的无敌由 isInvulnerable 按所在位置判断，不叠加维度效果
+        if (isInRetreatSanctuary(maid)) {
             return;
         }
 
@@ -554,13 +563,13 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     }
 
     /**
-     * 佩戴者身处归隐之地，或在复活后的无敌时间内
+     * 佩戴者身处归隐之地或隐世之境拓印核心范围内，或在复活、离开后的无敌时间内
      */
     public static boolean isInvulnerable(LivingEntity wearer, ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
-        if (TheRetreatDimension.isInRetreat(wearer)) {
+        if (isInRetreatSanctuary(wearer)) {
             return true;
         }
         MinecraftServer server = wearer.getServer();
@@ -573,6 +582,14 @@ public class DreamCatCrystalBauble implements IMaidBauble {
             return now < until;
         }
         return stack.getOrDefault(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_TICKS, 0) > 0;
+    }
+
+    private static boolean isInRetreatSanctuary(LivingEntity wearer) {
+        return TheRetreatDimension.isInRetreat(wearer) || isInsideRetreatImprint(wearer);
+    }
+
+    private static boolean isInsideRetreatImprint(LivingEntity wearer) {
+        return wearer.level() instanceof ServerLevel level && RetreatImprintSites.contains(level, wearer.blockPosition());
     }
 
     public static ItemStack findDreamCrystalStack(EntityMaid maid) {
