@@ -40,12 +40,26 @@ final class SupernovaBlackHoleDiskMesh {
             }
             polygon = clipPlane(polygon, centerX, centerZ, -Math.sin(lower), Math.cos(lower));
             polygon = clipPlane(polygon, centerX, centerZ, Math.sin(upper), -Math.cos(upper));
-            for (int i = 1; i + 1 < polygon.size(); i++) {
-                GeoVertex a = localVertex(polygon.get(0), inverse);
+            int size = polygon.size();
+            if (size < 3) {
+                continue;
+            }
+            GeoVertex anchor = localVertex(polygon.get(0), inverse);
+            int i = 1;
+            while (i + 2 < size) {
                 GeoVertex b = localVertex(polygon.get(i), inverse);
                 GeoVertex c = localVertex(polygon.get(i + 1), inverse);
-                // GeckoLib submits QUADS; a repeated last vertex represents one triangle.
-                triangles.add(new GeoQuad(new GeoVertex[]{a, b, c, c}, face.normal(), face.direction()));
+                GeoVertex d = localVertex(polygon.get(i + 2), inverse);
+                triangles.add(new GeoQuad(new GeoVertex[]{anchor, b, c, d}, face.normal(), face.direction()));
+                i += 2;
+            }
+            if (i + 1 < size) {
+                GeoVertex b = localVertex(polygon.get(i), inverse);
+                GeoVertex c = localVertex(polygon.get(i + 1), inverse);
+                // Split the closing edge with its midpoint so all four quad edges have non-zero length
+                // for shaderpack tangent/normal computation.
+                GeoVertex mid = midpointVertex(c, anchor);
+                triangles.add(new GeoQuad(new GeoVertex[]{anchor, b, c, mid}, face.normal(), face.direction()));
             }
         }
         return new GeoCube(triangles.toArray(GeoQuad[]::new), cube.pivot(), cube.rotation(),
@@ -64,17 +78,28 @@ final class SupernovaBlackHoleDiskMesh {
             double distance = planeDistance(current, centerX, centerZ, normalX, normalZ);
             if ((previousDistance >= 0) != (distance >= 0)) {
                 float t = (float) (previousDistance / (previousDistance - distance));
-                result.add(new GeoVertex(new Vector3f(previous.position()).lerp(current.position(), t),
+                addDistinct(result, new GeoVertex(new Vector3f(previous.position()).lerp(current.position(), t),
                         previous.texU() + (current.texU() - previous.texU()) * t,
                         previous.texV() + (current.texV() - previous.texV()) * t));
             }
             if (distance >= 0) {
-                result.add(current);
+                addDistinct(result, current);
             }
             previous = current;
             previousDistance = distance;
         }
+        if (result.size() > 1 && result.get(0).position().distanceSquared(result.get(result.size() - 1).position()) <= 1.0E-10F) {
+            result.remove(result.size() - 1);
+        }
         return result;
+    }
+
+    private static void addDistinct(List<GeoVertex> vertices, GeoVertex candidate) {
+        if (!vertices.isEmpty()
+                && vertices.get(vertices.size() - 1).position().distanceSquared(candidate.position()) <= 1.0E-10F) {
+            return;
+        }
+        vertices.add(candidate);
     }
 
     private static double planeDistance(GeoVertex vertex, float centerX, float centerZ,
@@ -85,6 +110,12 @@ final class SupernovaBlackHoleDiskMesh {
     private static GeoVertex localVertex(GeoVertex vertex, Matrix4f inverse) {
         return new GeoVertex(inverse.transformPosition(new Vector3f(vertex.position())),
                 vertex.texU(), vertex.texV());
+    }
+
+    private static GeoVertex midpointVertex(GeoVertex a, GeoVertex b) {
+        return new GeoVertex(new Vector3f(a.position()).lerp(b.position(), 0.5F),
+                (a.texU() + b.texU()) * 0.5F,
+                (a.texV() + b.texV()) * 0.5F);
     }
 
     private static Matrix4f cubeTransform(GeoCube cube) {

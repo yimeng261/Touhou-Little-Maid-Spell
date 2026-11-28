@@ -33,8 +33,8 @@ public class PalmBlackHoleRenderer extends SupernovaBlackHoleRenderer<PalmBlackH
     @Override protected void translateToCenter(PalmBlackHoleEntity entity, float partialTick, PoseStack poses) {
         if (locatorRender) return;
         PalmBlackHoleReleasePose release = LOCATOR_POSES.get(entity);
-        if (release == null || !release.isNearRelease()) {
-            // Joining tracking after release still has the correct authored rotation and size.
+        if (release == null || !release.isNearRelease(PalmBlackHoleLocatorPose.expectedTopWorldScale())) {
+            // Joining tracking after release or lagging animation still uses the full authored top pose.
             release = new PalmBlackHoleReleasePose(PalmBlackHoleTimeline.TOP_TICK,
                     new Vector3d(entity.getX(), entity.getY() + entity.visualHeight(PalmBlackHoleTimeline.TOP_TICK),
                             entity.getZ()), PalmBlackHoleLocatorPose.topPose(entity.releaseYaw()));

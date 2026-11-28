@@ -163,7 +163,7 @@ public final class IronsSpellbooksCompatEntities {
     public static final RegistryObject<EntityType<PalmBlackHoleEntity>> PALM_BLACK_HOLE =
             ENTITY_TYPES.register("palm_black_hole", () -> EntityType.Builder
                     .<PalmBlackHoleEntity>of(PalmBlackHoleEntity::new, MobCategory.MISC)
-                    .sized(0.1F, 0.1F).clientTrackingRange(64).updateInterval(1).build("palm_black_hole"));
+                    .sized(0.1F, 0.1F).clientTrackingRange(128).updateInterval(1).build("palm_black_hole"));
 
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);

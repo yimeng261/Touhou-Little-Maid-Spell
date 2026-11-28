@@ -19,7 +19,9 @@ import java.util.TreeMap;
 public final class PalmBlackHoleLocatorPose {
     private static final String ROOT = TouhouLittleMaidModelPackInstaller.RESOURCE_ROOT
             + "assets/touhou_little_maid_spell/";
-    private static final Matrix4f TOP_POSE = loadTopPose();
+    private static final float WITCH_SCALE = loadWitchScale();
+    private static final Matrix4f LOCAL_TOP_POSE = loadLocalTopPose();
+    private static final Matrix4f TOP_POSE = new Matrix4f().translate(0, 0.01F, 0).scale(WITCH_SCALE).mul(LOCAL_TOP_POSE);
 
     private PalmBlackHoleLocatorPose() {
     }
@@ -33,7 +35,15 @@ public final class PalmBlackHoleLocatorPose {
                 .mul(TOP_POSE);
     }
 
-    private static Matrix4f loadTopPose() {
+    public static Matrix4f localTopPose() {
+        return new Matrix4f(LOCAL_TOP_POSE);
+    }
+
+    public static float expectedTopWorldScale() {
+        return TOP_POSE.getScale(new Vector3f()).x;
+    }
+
+    private static Matrix4f loadLocalTopPose() {
         JsonObject model = load("models/entity/stellar_witch.json");
         JsonObject animation = load("animation/touhou_little_maid_spell.stellar_witch.iss.animation.json")
                 .getAsJsonObject("animations").getAsJsonObject("iss:palm_black_hole").getAsJsonObject("bones");
@@ -49,7 +59,7 @@ public final class PalmBlackHoleLocatorPose {
             bone = bone.has("parent") ? bones.get(bone.get("parent").getAsString()) : null;
         }
         Collections.reverse(hierarchy);
-        Matrix4f pose = new Matrix4f().translate(0, 0.01F, 0).scale(loadWitchScale());
+        Matrix4f pose = new Matrix4f();
         double seconds = PalmBlackHoleTimeline.TOP_TICK / 20.0D;
         for (int index = 0; index < hierarchy.size(); index++) {
             JsonObject bone = hierarchy.get(index);

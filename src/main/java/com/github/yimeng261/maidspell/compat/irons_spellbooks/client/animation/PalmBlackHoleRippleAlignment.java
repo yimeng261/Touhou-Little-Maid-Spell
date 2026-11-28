@@ -14,7 +14,8 @@ public final class PalmBlackHoleRippleAlignment {
     }
 
     public static void align(AnimatedGeoModel model, float castAge) {
-        if (model == null || castAge <= 100 || castAge >= 260) return;
+        // Ripples animate from 2.0s (40t) through 13.8333s (277t), while the hand stays raised until ~316t.
+        if (model == null || castAge < 40 || castAge >= 310) return;
         AnimatedGeoBone locator = model.bones().get("Blackhole");
         if (locator == null) return;
         var hierarchy = new ArrayList<AnimatedGeoBone>();
@@ -26,15 +27,22 @@ public final class PalmBlackHoleRippleAlignment {
         Collections.reverse(hierarchy);
         PoseStack poses = new PoseStack();
         RenderUtils.prepMatrixForLocator(poses, hierarchy);
+        float centerX = poses.last().pose().m30();
         float centerY = poses.last().pose().m31();
-        float blend = Mth.clamp((castAge - 100) / 20, 0, 1);
+        float centerZ = poses.last().pose().m32();
+        float blend = Mth.clamp((castAge - 40) / 15, 0, 1);
         blend = blend * blend * (3 - 2 * blend);
         for (String name : new String[]{"heobo-z", "heobo-z2"}) {
             AnimatedGeoBone ripple = model.bones().get(name);
             // Both authored ripple roots are directly in the model's coordinate space.
             if (ripple == null || ripple.geoBone().parent() != null) continue;
-            float alignedPosition = centerY * 16 - ripple.getPivotY();
-            ripple.setPositionY(Mth.lerp(blend, ripple.getPositionY(), alignedPosition));
+            // TLM translates bone X by -positionX / 16 + pivotX / 16.
+            float alignedPosX = ripple.getPivotX() - centerX * 16;
+            float alignedPosY = centerY * 16 - ripple.getPivotY();
+            float alignedPosZ = centerZ * 16 - ripple.getPivotZ();
+            ripple.setPositionX(Mth.lerp(blend, ripple.getPositionX(), alignedPosX));
+            ripple.setPositionY(Mth.lerp(blend, ripple.getPositionY(), alignedPosY));
+            ripple.setPositionZ(Mth.lerp(blend, ripple.getPositionZ(), alignedPosZ));
         }
     }
 }

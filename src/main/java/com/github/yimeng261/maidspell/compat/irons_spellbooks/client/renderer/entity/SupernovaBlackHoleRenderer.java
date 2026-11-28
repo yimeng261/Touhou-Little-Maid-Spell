@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -59,7 +58,7 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
     @Override
     public RenderType getRenderType(T entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
-        return SupernovaBlackHoleRenderType.DISK;
+        return SupernovaBlackHoleRenderType.SURFACE;
     }
 
     @Override
@@ -72,12 +71,8 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
                                   RenderType renderType, MultiBufferSource buffers, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int light, int overlay,
                                   float red, float green, float blue, float alpha) {
-        if (bone.getName().equals("blackholecore")) {
-            if (renderType == SupernovaBlackHoleRenderType.GLOW) {
-                return;
-            }
-            renderType = SupernovaBlackHoleRenderType.CORE;
-            buffer = buffers.getBuffer(renderType);
+        if (bone.getName().equals("blackholecore") && renderType == SupernovaBlackHoleRenderType.GLOW) {
+            return;
         }
         boolean previousGlow = this.renderingGlow;
         GeoBone previousDiskTile = this.diskTileBone;
@@ -106,8 +101,9 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
     @Override
     public void createVerticesOfQuad(GeoQuad quad, Matrix4f pose, Vector3f normal, VertexConsumer buffer,
                                      int light, int overlay, float red, float green, float blue, float alpha) {
-        // Compensate for the base material's downward-face shading without brightening the top.
-        if (this.renderingGlow && quad.direction() == Direction.DOWN) {
+        // Compensate for the base material's downward-face shading in world space,
+        // even when the locator bone flips the model upside down.
+        if (this.renderingGlow && normal.y() < -0.5F) {
             red = green = blue = SupernovaBlackHoleGlowLayer.UNDERSIDE_GLOW_INTENSITY;
         }
         super.createVerticesOfQuad(quad, pose, normal, buffer, light, overlay, red, green, blue, alpha);

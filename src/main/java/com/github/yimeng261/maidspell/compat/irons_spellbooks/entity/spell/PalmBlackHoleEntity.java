@@ -54,6 +54,10 @@ public class PalmBlackHoleEntity extends Entity implements GeoEntity {
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private final Set<UUID> hitTargets = new HashSet<>();
     private UUID casterUuid;
+    private int clientLerpSteps;
+    private double clientLerpX;
+    private double clientLerpY;
+    private double clientLerpZ;
 
     public PalmBlackHoleEntity(EntityType<? extends PalmBlackHoleEntity> type, Level level) {
         super(type, level);
@@ -76,8 +80,31 @@ public class PalmBlackHoleEntity extends Entity implements GeoEntity {
     }
 
     @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int lerpSteps, boolean teleport) {
+        if (!level().isClientSide || entityData.get(AGE) >= PalmBlackHoleTimeline.TOP_TICK) {
+            setPos(x, y, z);
+            clientLerpSteps = 0;
+            return;
+        }
+        clientLerpX = x;
+        clientLerpY = y;
+        clientLerpZ = z;
+        clientLerpSteps = Math.max(lerpSteps, 2);
+    }
+
+    @Override
     public void tick() {
         super.tick();
+        if (level().isClientSide) {
+            if (clientLerpSteps > 0) {
+                double step = 1.0D / clientLerpSteps;
+                setPos(getX() + (clientLerpX - getX()) * step,
+                        getY() + (clientLerpY - getY()) * step,
+                        getZ() + (clientLerpZ - getZ()) * step);
+                clientLerpSteps--;
+            }
+            return;
+        }
         if (!(level() instanceof ServerLevel server)) return;
         Entity rawCaster = casterUuid == null ? null : server.getEntity(casterUuid);
         if (!(rawCaster instanceof MagicalWinefoxBossEntity caster)

@@ -21,8 +21,14 @@ public final class PalmBlackHoleReleasePose {
     }
 
     public boolean isNearRelease() {
-        // Looking away during the buildup must not reuse an old, small hand pose.
-        return age >= PalmBlackHoleTimeline.TOP_TICK - 2 && age < PalmBlackHoleTimeline.TOP_TICK;
+        return isNearRelease(1.4F);
+    }
+
+    public boolean isNearRelease(float expectedScale) {
+        // Looking away or lagging animation during buildup must not freeze an undersized
+        // or overshot (14.83s) pose when switching to the detached renderer.
+        return age >= PalmBlackHoleTimeline.TOP_TICK - 2 && age < PalmBlackHoleTimeline.TOP_TICK
+                && scale.x >= expectedScale * 0.82F && scale.x <= expectedScale * 1.15F;
     }
 
     public Vector3d centerAt(float age, Vector3d landing) {
