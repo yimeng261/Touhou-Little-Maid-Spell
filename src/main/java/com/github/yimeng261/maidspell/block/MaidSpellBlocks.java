@@ -14,6 +14,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -77,6 +79,13 @@ public final class MaidSpellBlocks {
 
     public static final DeferredBlock<SuppressionStoneBlock> SUPPRESSION_STONE =
             BLOCKS.registerBlock("suppression_stone", SuppressionStoneBlock::new, SuppressionStoneBlock.createProperties());
+
+    public static final DeferredBlock<TransparentBlock> BLACK_FRAMED_GLASS =
+            BLOCKS.registerBlock("black_framed_glass", TransparentBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS)
+                    .isValidSpawn((state, level, pos, type) -> false)
+                    .isRedstoneConductor((state, level, pos) -> false)
+                    .isSuffocating((state, level, pos) -> false)
+                    .isViewBlocking((state, level, pos) -> false));
 
     private static final List<DeferredBlock<TransientFoxLeafTrailBlock>> FLOATING_FOX_LEAF_TRAILS = List.of(
             FLOATING_FOX_LEAF_TRAIL,
