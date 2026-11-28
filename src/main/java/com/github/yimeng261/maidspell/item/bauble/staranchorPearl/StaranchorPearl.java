@@ -65,11 +65,6 @@ public class StaranchorPearl extends Item {
             return InteractionResultHolder.fail(stack);
         }
 
-        // 状态还在就不重复吃耐久。虚空漫步本身有 35 秒，续一次只是白白磨掉一点珍珠。
-        if (player.hasEffect(MaidSpellEffects.VOID_WALK.get())) {
-            return InteractionResultHolder.pass(stack);
-        }
-
         if (level instanceof ServerLevel serverLevel) {
             player.getCooldowns().addCooldown(this, USE_COOLDOWN_TICKS);
             player.addEffect(new MobEffectInstance(MaidSpellEffects.VOID_WALK.get(), VOID_WALK_TICKS, 0,
