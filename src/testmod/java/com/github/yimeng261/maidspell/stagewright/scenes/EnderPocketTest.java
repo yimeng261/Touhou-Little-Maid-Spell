@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.stagewright.scenes;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
 import com.github.tartaricacid.touhoulittlemaid.network.message.MaidConfigPackage;
 import com.github.tartaricacid.touhoulittlemaid.network.message.MaidModelPackage;
 import com.github.tartaricacid.touhoulittlemaid.network.message.MaidTaskPackage;
@@ -200,6 +201,20 @@ class EnderPocketTest {
         sessionEnds(Stage.flat(game, plot, reporter), "slab");
     }
 
+    /**
+     * 魂符拒绝跨维度收女仆，换维度又会清掉远程会话，所以主人到女仆身边后重开会话再收；
+     * 收之前会话有效，之后失效才算是收符造成的。测试结束时先送主人回主世界，好让测试玩家按原维度清理（服务端线程）。
+     */
+    private static void storeNearby(Stage ctx, ServerPlayer owner, ServerLevel nether, EntityMaid maid) {
+        ctx.cleanup(() -> owner.teleportTo(ctx.level(), ctx.originX() + 0.5, ctx.originY(), ctx.originZ() - 2.5, 0, 0));
+        owner.teleportTo(nether, maid.getX() + 1, maid.getY(), maid.getZ(), 0, 0);
+        ctx.check(owner.level()).as("主人到了女仆所在维度").isSameAs(nether);
+        ctx.check(openRemote(owner, maid)).as("主人在女仆身边重新建立远程会话").isTrue();
+        ItemStack slab = Players.storeInSlab(owner, maid);
+        ctx.check(slab.is(InitItems.SMART_SLAB_HAS_MAID.get())).as("主人拿到装有女仆的魂符").isTrue();
+        ctx.check(maid.isRemoved()).as("女仆已收进魂符").isTrue();
+    }
+
     /** 已打开的远程会话在女仆摘下腰包、睡觉、死亡、被别人收养、被收进魂符后失效；再点残留按钮打不开，也不报错。 */
     private static void sessionEnds(Stage ctx, String how) {
         ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3));
@@ -217,7 +232,7 @@ class EnderPocketTest {
                 case "sleep" -> maid.startSleeping(maid.blockPosition());
                 case "death" -> Maids.kill(maid);
                 case "adopted" -> maid.setOwnerUUID(UUID.nameUUIDFromBytes("TlmsPocketAdopter".getBytes()));
-                default -> Players.storeInSlab(owner, maid);
+                default -> storeNearby(ctx, owner, nether, maid);
             }
             ctx.check(EnderPocketService.resolveRemoteMaid(owner, maid.getId())).as(how + " 后远程会话仍解析到女仆").isNull();
             ctx.check(EnderPocketService.isGuiStillValid(owner, maid)).as(how + " 后界面仍有效").isFalse();

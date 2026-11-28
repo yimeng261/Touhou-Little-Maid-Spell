@@ -161,11 +161,20 @@ class UsefulMagicSpellTest {
                 return provider.isCasting(maid);
             });
             int startedAt = ctx.tick();
-            ctx.await(FINISH_WITHIN, spell + " 施法结束", () -> !provider.isCasting(maid));
-            ctx.record(spell + ".castTicks", ctx.tick() - startedAt);
-            ctx.run(() -> {
+            // 冷却在施法结束的那个 tick 写入，法杖加成下可能只有一两个 tick，要在看到施法结束的同一 tick 读
+            int[] cooldownAtFinish = {0};
+            ctx.await(FINISH_WITHIN, spell + " 施法结束", () -> {
+                if (provider.isCasting(maid)) {
+                    return false;
+                }
                 IMaidSpellData data = SpellLifecycleTest.data(provider, maid.getUUID());
-                ctx.check(data != null && data.getSpellCooldown(spellId) > 0).as("施法结束后 " + spell + " 进入冷却").isTrue();
+                cooldownAtFinish[0] = data == null ? 0 : data.getSpellCooldown(spellId);
+                return true;
+            });
+            ctx.record(spell + ".castTicks", ctx.tick() - startedAt);
+            ctx.record(spell + ".cooldownAtFinish", cooldownAtFinish[0]);
+            ctx.run(() -> {
+                ctx.check(cooldownAtFinish[0]).as("施法结束时 " + spell + " 的冷却").isGreaterThan(0);
                 ItemStack loaded = ((MagicWand) rig.wand().getItem()).getLoadedMagic(rig.wand());
                 ctx.check(loaded.isEmpty()).as(spell + " 施法结束后法杖里的球已卸回").isTrue();
                 ctx.check(EntityExtendKt.getCharging(maid)).as(spell + " 施法结束后女仆蓄力态已清除").isFalse();
