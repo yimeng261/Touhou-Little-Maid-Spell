@@ -16,6 +16,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpel
 import com.github.yimeng261.maidspell.effect.StaranchorStunEffect;
 import com.github.yimeng261.maidspell.effect.MaidSpellEffects;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SwordPrisonSpell;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ModifiedTeleportSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.StarShadowStrikeSpell;
 import com.github.yimeng261.maidspell.compat.geckolib.GeckoLibCompat;
@@ -2412,6 +2413,9 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.cancelSwordPrisonCombo();
         this.cancelCast();
         this.cancelSpearThrow();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            StellarMirageEntity.shatterForCaster(serverLevel, this);
+        }
         this.entityData.set(SWORD_PRISON_RECOVERING, false);
         // Finish the state change without releasing its interrupted knockback.
         if (this.isTransitioning()) {

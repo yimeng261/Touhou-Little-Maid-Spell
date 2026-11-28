@@ -6,12 +6,14 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ElfTemplarE
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.GuardianWitchEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.HolyConstructEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ShadowAssassinEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.AstralForesightEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.CompanionBlackHoleEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SpellbreakingEchoEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SevenStarGuidanceEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCloudEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCometEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StarShadowStrikeEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.WinefoxSwordProjectileEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SwordArrayEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmBlackHoleEntity;
@@ -164,6 +166,16 @@ public final class IronsSpellbooksCompatEntities {
             ENTITY_TYPES.register("palm_black_hole", () -> EntityType.Builder
                     .<PalmBlackHoleEntity>of(PalmBlackHoleEntity::new, MobCategory.MISC)
                     .sized(0.1F, 0.1F).clientTrackingRange(128).updateInterval(1).build("palm_black_hole"));
+
+    public static final RegistryObject<EntityType<AstralForesightEntity>> ASTRAL_FORESIGHT =
+            ENTITY_TYPES.register("astral_foresight", () -> EntityType.Builder
+                    .<AstralForesightEntity>of(AstralForesightEntity::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F).clientTrackingRange(64).updateInterval(1).build("astral_foresight"));
+
+    public static final RegistryObject<EntityType<StellarMirageEntity>> STELLAR_MIRAGE =
+            ENTITY_TYPES.register("stellar_mirage", () -> EntityType.Builder
+                    .<StellarMirageEntity>of(StellarMirageEntity::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F).clientTrackingRange(64).updateInterval(1).build("stellar_mirage"));
 
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);

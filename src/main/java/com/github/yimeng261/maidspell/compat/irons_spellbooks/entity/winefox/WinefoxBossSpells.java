@@ -193,14 +193,16 @@ public final class WinefoxBossSpells {
             case ECHOING_STRIKES -> 3;
             case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
             case BLACK_HOLE -> 4;
-            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 5;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 5;
+            case STELLAR_MIRAGE -> 4;
             default -> 6;
         } : switch (action) {
             case COMPANION_BLACK_HOLE, SPELLBREAKING_ECHO -> 1;
             case EVASION, CLEANSE -> 1;
             case SUNBEAM -> 3;
             case BLACK_HOLE -> 3;
-            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 4;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 4;
+            case STELLAR_MIRAGE -> 3;
             default -> 5;
         };
         return WinefoxSpellChoice.valid(spell.getSpellId(), level);
@@ -216,7 +218,9 @@ public final class WinefoxBossSpells {
                 || action == WinefoxBossSpellAction.SWORD_PRISON
                 || action == WinefoxBossSpellAction.ARROW_VOLLEY
                 || action == WinefoxBossSpellAction.ARCANE_SHACKLE
-            || action == WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE;
+                || action == WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE
+                || action == WinefoxBossSpellAction.ASTRAL_FORESIGHT
+                || action == WinefoxBossSpellAction.STELLAR_MIRAGE;
     }
 
     public static boolean isCasting(LivingEntity entity) {
@@ -285,6 +289,8 @@ public final class WinefoxBossSpells {
             case PALM_BLACK_HOLE -> IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get();
             case SPELLBREAKING_ECHO -> IronsSpellbooksCompatSpells.SPELLBREAKING_ECHO.get();
             case SEVEN_STAR_GUIDANCE -> IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get();
+            case ASTRAL_FORESIGHT -> IronsSpellbooksCompatSpells.ASTRAL_FORESIGHT.get();
+            case STELLAR_MIRAGE -> IronsSpellbooksCompatSpells.STELLAR_MIRAGE.get();
         };
     }
 
