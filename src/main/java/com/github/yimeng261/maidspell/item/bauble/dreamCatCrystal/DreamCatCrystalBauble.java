@@ -8,11 +8,14 @@ import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.dimension.RetreatImprintSites;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.utils.PortableTimerMath;
 import com.github.yimeng261.maidspell.utils.TrueDamageUtil;
+import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.advancements.Advancement;
@@ -467,8 +470,9 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     // ========== 维度特定 Buff ==========
     private void applyDimensionBuffs(LivingEntity maid, ItemStack baubleStack) {
-        // 归隐之地：无敌（通过 NBT 机制在 DreamCrystalMaidEvents 中处理）
-        if (TheRetreatDimension.isInRetreat(maid)) {
+        // 归隐之地和隐世之境拓印副本共用同一套无敌计时。
+        if (TheRetreatDimension.isInRetreat(maid)
+                || (maid.level() instanceof ServerLevel level && RetreatImprintSites.contains(level, maid.blockPosition()))) {
             // 归隐之地期间持续刷新无敌计时（2 秒窗口，每 20tick 刷新）
             if (baubleStack != null) {
                 CompoundTag tag = baubleStack.getOrCreateTag();

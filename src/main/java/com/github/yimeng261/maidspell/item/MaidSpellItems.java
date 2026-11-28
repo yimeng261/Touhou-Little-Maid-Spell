@@ -33,6 +33,7 @@ import com.github.yimeng261.maidspell.item.bauble.dreamCatCrystal.DreamCatCrysta
 import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturn;
 import com.github.yimeng261.maidspell.item.bauble.staranchorPearl.StaranchorPearl;
 import com.github.yimeng261.maidspell.item.common.WindSeekingBell.WindSeekingBell;
+import com.github.yimeng261.maidspell.item.common.RetreatImprintItem;
 import com.github.yimeng261.maidspell.item.common.NebulaCoreItem;
 import com.github.yimeng261.maidspell.item.common.OwnerClearTool;
 import com.github.yimeng261.maidspell.item.common.StarglintDaggerItem;
@@ -99,6 +100,7 @@ public class MaidSpellItems {
 
     // 寻风之铃
     public static final RegistryObject<Item> WIND_SEEKING_BELL = ITEMS.register("wind_seeking_bell", WindSeekingBell::new);
+    public static final RegistryObject<Item> RETREAT_IMPRINT = ITEMS.register("retreat_imprint", RetreatImprintItem::new);
 
     // 观星罗盘：守塔人的战利品，在末地指向星途终岸
     public static final RegistryObject<Item> STARWATCH_COMPASS = ITEMS.register("starwatch_compass", StarwatchCompassItem::new);

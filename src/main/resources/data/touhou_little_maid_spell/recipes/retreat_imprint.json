@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    "PEP",
+    " C "
+  ],
+  "key": {
+    "P": { "item": "minecraft:pink_petals" },
+    "E": { "item": "minecraft:echo_shard" },
+    "C": { "item": "minecraft:paper" }
+  },
+  "result": { "item": "touhou_little_maid_spell:retreat_imprint" }
+}
