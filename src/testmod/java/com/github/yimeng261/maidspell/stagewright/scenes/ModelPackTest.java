@@ -32,7 +32,7 @@ import java.util.stream.Stream;
 class ModelPackTest {
     private static final Path PACK_DIR = FMLPaths.GAMEDIR.get().resolve("tlm_custom_pack");
     private static final Path LEGACY = PACK_DIR.resolve("maidspell_geckolib_models-1.0.0");
-    private static final Path STAR_WITCH = PACK_DIR.resolve("star_witch_winefox-1.0.0");
+    private static final Path STAR_WITCH = PACK_DIR.resolve(TouhouLittleMaidModelPackInstaller.PACK_NAME);
     private static final String REMOVED_LOG = "Removed obsolete Touhou Little Maid compatibility model pack";
 
     @DisplayName("不再内置旧的 geckolib 兼容模型包，服务端模型表里也没有它的模型")

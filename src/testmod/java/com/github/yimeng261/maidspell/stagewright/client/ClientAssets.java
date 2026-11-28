@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.stagewright.client;
 
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.TouhouLittleMaidModelPackInstaller;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
@@ -30,7 +31,8 @@ import java.util.List;
  */
 public final class ClientAssets {
     /** 星之魔女内置模型包的资源根（嵌在模组资源里，不经过资源管理器）。 */
-    public static final String WITCH_PACK = "/assets/touhou_little_maid_spell/tlm_custom_pack/star_witch_winefox-1.0.0/assets/touhou_little_maid_spell/";
+    public static final String WITCH_PACK = TouhouLittleMaidModelPackInstaller.RESOURCE_ROOT
+            + "assets/touhou_little_maid_spell/";
 
     private ClientAssets() {
     }

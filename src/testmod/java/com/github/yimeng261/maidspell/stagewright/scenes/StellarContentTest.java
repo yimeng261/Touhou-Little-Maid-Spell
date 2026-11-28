@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.stagewright.scenes;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.TouhouLittleMaidModelPackInstaller;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.MagicalWinefoxBossEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.WinefoxAction;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.WinefoxBossHealthController;
@@ -490,8 +491,8 @@ class StellarContentTest {
     private static final List<WinefoxAction> SWORD_ACTIONS = List.of(
             WinefoxAction.SWORD_ATTACK_1, WinefoxAction.SWORD_ATTACK_2,
             WinefoxAction.SWORD_ATTACK_3, WinefoxAction.SWORD_ATTACK_4);
-    private static final String WINEFOX_ARM_ANIMATION = "/assets/touhou_little_maid_spell/tlm_custom_pack/"
-            + "star_witch_winefox-1.0.0/assets/touhou_little_maid_spell/animation/"
+    private static final String WINEFOX_ARM_ANIMATION = TouhouLittleMaidModelPackInstaller.RESOURCE_ROOT
+            + "assets/touhou_little_maid_spell/animation/"
             + "touhou_little_maid_spell.stellar_witch.arm.animation.json";
 
     /** 每一击的出手 tick，最后一项是连段结束、AI 被放开的 tick。 */
