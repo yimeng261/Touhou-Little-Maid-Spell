@@ -80,6 +80,13 @@
   Fixed a crash when another mod's fake player caused an explosion without Psi installed
 - 修复观星塔木桶里的画没有保留预设图案的问题 /
   Fixed paintings in Starwatch Tower barrels not keeping their preset motifs
+- 修复寻风之铃搜索期间把手上的铃挪进背包或箱子后，搜索完成时扣的是被挪走的那组、手上的铃不减少的问题 /
+  Fixed the Wind Seeking Bell taking the bell from the stack that had been moved into the inventory or a chest
+  during the search, leaving the bells in hand untouched
+- 修复安装旧版 CallResponse 时游戏因版本要求无法启动的问题 /
+  Fixed the game refusing to start because of a version requirement when an older CallResponse was installed
+- 修复未安装铁魔法时成就页仍显示无法达成的「虚空之秘」成就的问题 /
+  Fixed the unobtainable "Secret of the Void" advancement still showing without Iron's Spells 'n Spellbooks
 - 补上配置界面中 `usefulMagicMaidTerrainProtection` 的中英文名称 /
   Added the missing Chinese and English names for `usefulMagicMaidTerrainProtection` in the configuration screen
 
@@ -108,8 +115,10 @@
   still; Starshadow Sword Array joins her phase-two melee spells and is also cast at close range
 - 星云核心掉落后悬浮在空中，不受重力影响 /
   The Nebula Core now floats in the air after it drops instead of falling
-- 七星引路的落击与收束一击伤害提高到原来的 1.5 倍 /
-  Seven-Star Guidance's strikes and final blow now deal 1.5 times their previous damage
+- 七星引路的全部伤害提高到原来的 1.5 倍 /
+  All damage dealt by Seven-Star Guidance is now 1.5 times its previous value
+- 三垣连星改为星之魔女的专属法术，不再能合成或从战利品获得 /
+  Three Enclosures is now exclusive to the Stellar Witch and can no longer be crafted or looted
 - 梦云水晶的随机效果黑名单默认加入铁魔法的雷暴效果；馥郁巧思的黑名单不变 /
   The Dreamcloud Crystal's random effect blacklist now includes Iron's Spells 'n Spellbooks' Thunderstorm effect
   by default; the Fragrant Ingenuity blacklist is unchanged
@@ -123,7 +132,6 @@
 - 未改动过的梦云水晶黑名单（`baubles.toml` 中的 `dreamCrystalEffectBlacklist`）会在启动时自动补上雷暴效果，自定义过的列表保持不变 /
   An unmodified Dreamcloud Crystal blacklist (`dreamCrystalEffectBlacklist` in `baubles.toml`) gains the
   Thunderstorm effect automatically on startup; customized lists are left unchanged
-
 - 已生成的落樱厨舍不会更新陈设，观星塔木桶里的画与星途终岸的展示底座也不会改变，只影响新生成的结构 /
   Cherry Cabins that have already generated keep their old interior, and existing Starwatch Tower barrels and
   Stellar Endshore pedestals stay as they were; only newly generated structures are affected
