@@ -23,20 +23,11 @@ public final class WinefoxMaidAnimationStates {
     /** 只能调一次。调用点在客户端 setup 的 {@code enqueueWork} 里，见类注释。 */
     public static void register() {
         AnimationManager manager = AnimationManager.getInstance();
-        manager.register(state("fly", boss((boss, event) -> !boss.isCurtsying()
-                && isHovering(boss) && isMoving(event))));
+        manager.register(state("fly", boss((boss, event) -> isHovering(boss) && isMoving(event))));
         manager.register(state("phase_one_idle",
-                boss((boss, event) -> !boss.isCurtsying() && !boss.isPhaseTwo()
-                        && isIdlePose(boss, event))));
+                boss((boss, event) -> !boss.isPhaseTwo() && isIdlePose(boss, event))));
         manager.register(state("phase_two_idle",
-                boss((boss, event) -> !boss.isCurtsying() && boss.isPhaseTwo()
-                        && isIdlePose(boss, event))));
-        manager.register(new AnimationState(
-            "curtsy",
-            ILoopType.EDefaultLoopTypes.PLAY_ONCE,
-            1,
-            boss((boss, event) -> boss.isCurtsying())
-        ));
+                boss((boss, event) -> boss.isPhaseTwo() && isIdlePose(boss, event))));
     }
 
     private static AnimationState state(String animationName,
