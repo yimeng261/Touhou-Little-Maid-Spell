@@ -309,12 +309,11 @@ public class WindSeekingBell extends Item {
                     RetreatManager.updateCache(serverLevel, player.getUUID(), result);
 
                     // 检查玩家手上是否仍持有寻风之铃（异步搜索期间可能已切换物品）
-                    boolean holdingBell = player.getMainHandItem().getItem() instanceof WindSeekingBell
-                            || player.getOffhandItem().getItem() instanceof WindSeekingBell;
-                    if (holdingBell) {
-                        ItemStack displayItem = itemStack.copy();
+                    ItemStack bell = heldBell(player, itemStack);
+                    if (!bell.isEmpty()) {
+                        ItemStack displayItem = bell.copy();
                         displayItem.setCount(1);
-                        consumeItem(player, itemStack);
+                        consumeItem(player, bell);
                         player.getCooldowns().addCooldown(WindSeekingBell.this, 20);
                         handleSearchResult(serverLevel, playerPos, player, result, searchTime, true, displayItem);
                     } else {
@@ -339,6 +338,24 @@ public class WindSeekingBell extends Item {
             }
             return null;
         });
+    }
+
+    /**
+     * 异步搜索期间发起时那组铃可能已被挪进背包或箱子，扣它就扣错了地方；它仍在手上时扣它，否则扣手上另一组，手上没有铃时返回空。
+     */
+    private static ItemStack heldBell(Player player, ItemStack original) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            if (!original.isEmpty() && player.getItemInHand(hand) == original) {
+                return original;
+            }
+        }
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack held = player.getItemInHand(hand);
+            if (held.getItem() instanceof WindSeekingBell) {
+                return held;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     private void consumeItem(Player player, ItemStack itemStack) {
