@@ -117,6 +117,7 @@ public class MaidSpellCreativeTab {
                 output.accept(MaidSpellItems.JINGXU_YOULAN.get());
                 output.accept(MaidSpellItems.STAR_GLOW_FLOWER_CLUSTER.get());
                 output.accept(MaidSpellItems.SUPPRESSION_STONE.get());
+                output.accept(MaidSpellItems.BLACK_FRAMED_GLASS.get());
 
                 // 管理员工具
                 output.accept(MaidSpellItems.OWNER_CLEAR_TOOL.get());

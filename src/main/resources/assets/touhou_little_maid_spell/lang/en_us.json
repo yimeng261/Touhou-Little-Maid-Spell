@@ -411,6 +411,7 @@
   "block.touhou_little_maid_spell.star_glow_flower_cluster": "Starshine Flower Cluster",
   "item.touhou_little_maid_spell.star_glow_flower_cluster.desc": "A flower seed that grew where the stars converged and faded in a distant age, steeped in faint starlight.",
   "block.touhou_little_maid_spell.suppression_stone": "Suppression Stone",
+  "block.touhou_little_maid_spell.black_framed_glass": "Black-Framed Connected Glass",
   "item.touhou_little_maid_spell.suppression_stone.desc1": "A voiceless stele, keeping watch over the peace of its domain.",
   "item.touhou_little_maid_spell.suppression_stone.desc2": "Prevents hostile mobs from spawning naturally within 3 chunks",
   "item.touhou_little_maid_spell.suppression_stone.desc3": "Spawners, spawn eggs, breeding and summoning are unaffected",

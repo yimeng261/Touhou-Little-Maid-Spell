@@ -14,6 +14,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.GlassBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -82,6 +84,13 @@ public final class MaidSpellBlocks {
 
     public static final RegistryObject<Block> SUPPRESSION_STONE =
         BLOCKS.register("suppression_stone", SuppressionStoneBlock::new);
+
+    public static final RegistryObject<Block> BLACK_FRAMED_GLASS =
+        BLOCKS.register("black_framed_glass", () -> new GlassBlock(BlockBehaviour.Properties.copy(Blocks.GLASS)
+            .isValidSpawn((state, level, pos, type) -> false)
+            .isRedstoneConductor((state, level, pos) -> false)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false)));
 
     private static final List<RegistryObject<Block>> FLOATING_FOX_LEAF_TRAILS = List.of(
         FLOATING_FOX_LEAF_TRAIL,

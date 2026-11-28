@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "GGG",
+    "GDG",
+    "GGG"
+  ],
+  "key": {
+    "G": { "item": "minecraft:glass" },
+    "D": { "tag": "forge:dyes/black" }
+  },
+  "result": {
+    "item": "touhou_little_maid_spell:black_framed_glass",
+    "count": 8
+  }
+}
