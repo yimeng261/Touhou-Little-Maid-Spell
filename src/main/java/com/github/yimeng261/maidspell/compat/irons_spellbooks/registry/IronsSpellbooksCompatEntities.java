@@ -167,7 +167,7 @@ public final class IronsSpellbooksCompatEntities {
             ENTITY_TYPES.register("palm_black_hole",
                     () -> EntityType.Builder.<PalmBlackHoleEntity>of(PalmBlackHoleEntity::new, MobCategory.MISC)
                             .sized(0.1F, 0.1F)
-                            .clientTrackingRange(64)
+                            .clientTrackingRange(128)
                             .updateInterval(1)
                             .build("palm_black_hole"));
 

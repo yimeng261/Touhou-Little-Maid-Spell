@@ -21,8 +21,13 @@ public final class PalmBlackHoleReleasePose {
     }
 
     public boolean isNearRelease() {
-        // 蓄力期间视线移开，也不能沿用旧的、较小的手部姿态。
-        return age >= PalmBlackHoleTimeline.TOP_TICK - 2 && age < PalmBlackHoleTimeline.TOP_TICK;
+        return isNearRelease(1.4F);
+    }
+
+    public boolean isNearRelease(float expectedScale) {
+        // 蓄力期间视线移开或动画滞后时，切换到脱离渲染器不能冻结一个过小或过冲（14.83 秒处）的姿态。
+        return age >= PalmBlackHoleTimeline.TOP_TICK - 2 && age < PalmBlackHoleTimeline.TOP_TICK
+                && scale.x >= expectedScale * 0.82F && scale.x <= expectedScale * 1.15F;
     }
 
     public Vector3d centerAt(float age, Vector3d landing) {
