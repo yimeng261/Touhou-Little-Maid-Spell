@@ -5,6 +5,7 @@ import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.CompanionBlackHoleSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SpellbreakingEchoSpell;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.StellarMirageSpell;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -128,7 +129,8 @@ final class WinefoxCombatGoal extends Goal {
         WinefoxBossSpellAction.TRIPLE_STAR_ARROW,
         WinefoxBossSpellAction.COMPANION_BLACK_HOLE,
         WinefoxBossSpellAction.SPELLBREAKING_ECHO,
-        WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE);
+        WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE,
+        WinefoxBossSpellAction.ASTRAL_FORESIGHT);
     private static final List<WinefoxBossSpellAction> PHASE_TWO_CLOSE_SPELLS = List.of(
         WinefoxBossSpellAction.ECHOING_STRIKES,
         WinefoxBossSpellAction.SHADOW_SLASH,
@@ -137,12 +139,15 @@ final class WinefoxCombatGoal extends Goal {
         WinefoxBossSpellAction.SHOCKWAVE,
         WinefoxBossSpellAction.SWORD_PRISON,
         WinefoxBossSpellAction.SUMMON_SWORDS,
-        WinefoxBossSpellAction.SPELLBREAKING_ECHO);
+        WinefoxBossSpellAction.SPELLBREAKING_ECHO,
+        WinefoxBossSpellAction.STELLAR_MIRAGE);
     private static final List<WinefoxBossSpellAction> PHASE_TWO_FAR_SPELLS = List.of(
         WinefoxBossSpellAction.SHADOW_SLASH,
         WinefoxBossSpellAction.MODIFIED_TELEPORT,
         WinefoxBossSpellAction.SWORD_PRISON,
-        WinefoxBossSpellAction.SPELLBREAKING_ECHO);
+        WinefoxBossSpellAction.SPELLBREAKING_ECHO,
+        WinefoxBossSpellAction.ASTRAL_FORESIGHT,
+        WinefoxBossSpellAction.STELLAR_MIRAGE);
 
     static List<WinefoxSpellChoice> defaultChoices(boolean secondPhase) {
         List<WinefoxBossSpellAction> actions = new ArrayList<>();
@@ -236,6 +241,8 @@ final class WinefoxCombatGoal extends Goal {
     private boolean summonSwordsUsed;
     /** 二阶段血量降到 25% 时，必定释放一次掌心黑洞。 */
     private boolean palmBlackHoleTriggered;
+    /** 第二阶段血量约 40% 时，保证展示一次镜花星舞。 */
+    private boolean stellarMirageThresholdTriggered;
     @Nullable
     private WinefoxBossSpellAction burstAction;
     private int burstShots;
@@ -287,6 +294,7 @@ final class WinefoxCombatGoal extends Goal {
                 >= this.boss.maidspell$bossMaxHealth() * 0.99D) {
             this.summonSwordsUsed = false;
             this.palmBlackHoleTriggered = false;
+            this.stellarMirageThresholdTriggered = false;
             this.boss.maidspell$setSummonSwordsUsedThisPhase(false);
             this.boss.maidspell$setPalmBlackHoleTriggeredThisPhase(false);
         }
@@ -559,6 +567,41 @@ final class WinefoxCombatGoal extends Goal {
         return true;
     }
 
+    /** 第二阶段血量约 40% 时，保证释放一次镜花星舞剑舞。 */
+    private boolean tickStellarMirageAtThreshold(LivingEntity target) {
+        if (this.stellarMirageThresholdTriggered
+                || this.boss.maidspell$authoritativeHealth() / this.boss.maidspell$bossMaxHealth() > 0.40D
+                || !this.isSpellReady(WinefoxBossSpellAction.STELLAR_MIRAGE)) {
+            return false;
+        }
+        WinefoxChallengeConfig config = this.boss.maidspell$challengeConfig();
+        WinefoxSpellChoice choice = null;
+        if (config != null && !config.phaseTwoSpells().isEmpty()) {
+            choice = config.phaseTwoSpells().stream()
+                    .filter(spell -> StellarMirageSpell.SPELL_ID.toString().equals(spell.id()))
+                    .findFirst().orElse(null);
+            if (choice == null || this.customSpellCooldowns.containsKey(choice.id())) {
+                return false;
+            }
+        }
+        boolean started = choice == null
+                ? this.boss.spells().cast(target, WinefoxBossSpellAction.STELLAR_MIRAGE,
+                        this.randomSpellLevel(WinefoxBossSpellAction.STELLAR_MIRAGE))
+                : this.boss.spells().castCustom(target, choice);
+        if (!started) {
+            return false;
+        }
+        this.stellarMirageThresholdTriggered = true;
+        this.spellCooldowns.put(WinefoxBossSpellAction.STELLAR_MIRAGE,
+                this.getSpellCooldown(WinefoxBossSpellAction.STELLAR_MIRAGE));
+        if (choice != null) {
+            this.customSpellCooldowns.put(choice.id(),
+                    WinefoxBossSpells.customCooldown(choice, PHASE_TWO_COOLDOWN_SCALE));
+        }
+        this.spellDecisionCooldown = SPELL_DECISION_INTERVAL;
+        return true;
+    }
+
     /** 每轮只尝试一次；判定发生在吟唱中时，等空闲后出招，不重复掷概率。 */
     private boolean tryPeriodicCompanionBlackHole(LivingEntity target) {
         if (!this.companionBlackHoleCastPending) {
@@ -669,6 +712,9 @@ final class WinefoxCombatGoal extends Goal {
             return;
         }
         if (this.tickPalmBlackHoleAtThreshold(target)) {
+            return;
+        }
+        if (this.tickStellarMirageAtThreshold(target)) {
             return;
         }
         if (this.tryStationaryEcho(target)) {
@@ -1155,7 +1201,8 @@ final class WinefoxCombatGoal extends Goal {
                 case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
                 case MAGIC_SHOTGUN -> 2 + this.boss.getRandom().nextInt(5);
                 case BLACK_HOLE -> 4;
-                case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 5;
+                case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 5;
+                case STELLAR_MIRAGE -> 4;
                 default -> 6;
             };
         }
@@ -1167,7 +1214,8 @@ final class WinefoxCombatGoal extends Goal {
             // 一级 6 格、五级 14 格，而它自己会在场上留 32 秒。取三级（约 10 格）——
             // 再大就是把整座擂台连人带怪一起吸住半分钟，和「一阶段的开场压迫感」不是一回事。
             case BLACK_HOLE -> 3;
-            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 4;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 4;
+            case STELLAR_MIRAGE -> 3;
             case SEVEN_STAR_GUIDANCE -> 5;
             default -> 5;
         };
@@ -1247,6 +1295,7 @@ final class WinefoxCombatGoal extends Goal {
         // 指令可能已让她进入二阶段并开始了标志性仪式；
         // 保留那次施法的闸门，下一个 AI tick 就不会重复触发释放。
         this.palmBlackHoleTriggered = this.boss.isCastingPalmBlackHole();
+        this.stellarMirageThresholdTriggered = false;
         this.boss.maidspell$setPalmBlackHoleTriggeredThisPhase(this.palmBlackHoleTriggered);
         this.burstAction = null;
         this.burstShots = 0;

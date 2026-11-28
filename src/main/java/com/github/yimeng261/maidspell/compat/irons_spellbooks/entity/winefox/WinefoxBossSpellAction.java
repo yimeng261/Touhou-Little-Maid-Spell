@@ -42,7 +42,11 @@ public enum WinefoxBossSpellAction {
     SPELLBREAKING_ECHO,
     /** 七星引路：固定北斗星阵，七次落击后由斗柄完成必中收束。 */
     SEVEN_STAR_GUIDANCE,
-    PALM_BLACK_HOLE;
+    PALM_BLACK_HOLE,
+    /** 命轨预兆：在目标原位与预测轨迹落点刻下双生星盘，延迟坍缩并惩罚站桩。 */
+    ASTRAL_FORESIGHT,
+    /** 镜花星舞：瞬移至目标周围三角位之一，两道残影先挥星影剑气，真身随后虚空斩击。 */
+    STELLAR_MIRAGE;
 
     /** 常规法术权重为二；每个特殊法术只在对应阶段降低权重。 */
     public int defaultSelectionWeight(boolean secondPhase) {

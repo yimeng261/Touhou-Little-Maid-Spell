@@ -8,6 +8,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ElfTemplarE
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.GuardianWitchEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.HolyConstructEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ShadowAssassinEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.AstralForesightEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.CompanionBlackHoleEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedMagicMissileEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCloudEntity;
@@ -16,6 +17,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmB
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SevenStarGuidanceEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SpellbreakingEchoEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StarShadowStrikeEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SwordArrayEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.WinefoxSwordProjectileEntity;
 import net.minecraft.core.BlockPos;
@@ -158,6 +160,22 @@ public final class IronsSpellbooksCompatEntities {
                             .clientTrackingRange(128)
                             .updateInterval(1)
                             .build("palm_black_hole"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<AstralForesightEntity>> ASTRAL_FORESIGHT =
+            ENTITY_TYPES.register("astral_foresight",
+                    () -> EntityType.Builder.<AstralForesightEntity>of(AstralForesightEntity::new, MobCategory.MISC)
+                            .sized(0.1F, 0.1F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .build("astral_foresight"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<StellarMirageEntity>> STELLAR_MIRAGE =
+            ENTITY_TYPES.register("stellar_mirage",
+                    () -> EntityType.Builder.<StellarMirageEntity>of(StellarMirageEntity::new, MobCategory.MISC)
+                            .sized(0.1F, 0.1F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .build("stellar_mirage"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<MagicalWinefoxBossEntity>> MAGICAL_WINEFOX_BOSS =
             ENTITY_TYPES.register("stellar_witch",

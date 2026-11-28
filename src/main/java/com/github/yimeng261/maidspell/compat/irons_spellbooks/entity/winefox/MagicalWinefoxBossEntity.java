@@ -20,6 +20,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpel
 import com.github.yimeng261.maidspell.effect.StaranchorStunEffect;
 import com.github.yimeng261.maidspell.effect.MaidSpellEffects;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SwordPrisonSpell;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ModifiedTeleportSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.StarShadowStrikeSpell;
 import com.github.yimeng261.maidspell.mixin.accessor.LivingEntityHealthAccessor;
@@ -2401,6 +2402,9 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.cancelSwordPrisonCombo();
         this.cancelCast();
         this.cancelSpearThrow();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            StellarMirageEntity.shatterForCaster(serverLevel, this);
+        }
         this.entityData.set(SWORD_PRISON_RECOVERING, false);
         // 完成状态切换，但不释放被打断的击退。
         if (this.isTransitioning()) {
