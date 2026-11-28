@@ -319,6 +319,15 @@ public class SpellBookManager {
     }
 
 
+    public boolean isCasting(EntityMaid maid) {
+        for (ISpellBookProvider<?, ?> provider : getProviders()) {
+            if (provider.isCasting(maid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void stopAllCasting(EntityMaid maid) {
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
             try {

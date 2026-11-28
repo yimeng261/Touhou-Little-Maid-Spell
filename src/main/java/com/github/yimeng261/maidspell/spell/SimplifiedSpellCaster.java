@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.spell;
 
+import com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.Config;
@@ -127,8 +128,14 @@ public class SimplifiedSpellCaster {
             spellBookManager.castSpell(maid);
         }
 
+        ItemStack mainHand = maid.getMainHandItem();
+        // 持枪时射击交给枪械行为，不用枪托近战。
+        if (GunCommonUtil.isGun(mainHand)) {
+            return;
+        }
+
         // 拔刀剑持续 SA 期间不打原版 melee，避免覆盖 combo 节奏。
-        if (hasSlashArt(maid.getMainHandItem())) {
+        if (hasSlashArt(mainHand)) {
             return;
         }
 

@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.task;
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask;
 import com.github.tartaricacid.touhoulittlemaid.api.task.IRangedAttackTask;
+import com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil;
 import com.github.tartaricacid.touhoulittlemaid.entity.ai.brain.task.MaidRangedWalkToTarget;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.init.InitSounds;
@@ -63,6 +64,8 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
     public static final int LOOK_PRIORITY = 1;
     /** 战斗行为的优先级，附属模组加入的战斗行为宜用同一优先级 */
     public static final int COMBAT_PRIORITY = 2;
+    /** 枪械行为排在施法行为之后，同一刻施法先起手，枪械行为再据此判断是否让出 */
+    private static final int GUN_PRIORITY = 5;
 
     public static void setSpellRange(Float range){
         SPELL_RANGE = range;
@@ -70,7 +73,8 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
 
     @Override
     public boolean enableLookAndRandomWalk(@NotNull EntityMaid maid) {
-        return false; // 对于战斗任务，通常禁用随机行为以保持专注
+        // 有攻击目标时专注战斗，没有目标时才随意走动和张望
+        return !maid.getBrain().hasMemoryValue(MemoryModuleType.ATTACK_TARGET);
     }
 
     @Override
@@ -108,14 +112,18 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
 
     @Override
     public @NotNull List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(@NotNull EntityMaid maid) {
-        return finishBrainTasks(maid, false, Lists.newArrayList(
+        List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = Lists.newArrayList(
                 Pair.of(LOOK_PRIORITY, createLookBehavior(maid, false)),
                 Pair.of(COMBAT_PRIORITY, createStartAttackingBehavior(maid, false)),
                 Pair.of(COMBAT_PRIORITY, createStopAttackingBehavior(maid, false)),
                 Pair.of(COMBAT_PRIORITY, createWalkToTargetBehavior(maid)),
                 Pair.of(COMBAT_PRIORITY, createSpellCastingBehavior(false)),
                 Pair.of(COMBAT_PRIORITY, createStrafingBehavior(maid))
-        ));
+        );
+        if (GunCommonUtil.isInstalled()) {
+            tasks.add(Pair.of(GUN_PRIORITY, new SpellCombatGunBehavior(this)));
+        }
+        return finishBrainTasks(maid, false, tasks);
     }
 
     /**
