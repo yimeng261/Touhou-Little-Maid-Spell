@@ -8,9 +8,12 @@ import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 
 /**
@@ -20,23 +23,33 @@ import java.util.List;
 public final class TouhouLittleMaidModelPackInstaller {
     private static final String TLM_MOD_ID = "touhou_little_maid";
     private static final String CUSTOM_PACK_DIR = "tlm_custom_pack";
-    static final String PACK_NAME = "star_witch_winefox-1.0.0";
-    static final String RESOURCE_ROOT =
+    public static final String PACK_NAME = "star_witch_winefox-1.1.0";
+    public static final String RESOURCE_ROOT =
             "/assets/" + MaidSpellMod.MOD_ID + "/" + CUSTOM_PACK_DIR + "/" + PACK_NAME + "/";
+
+    /** 旧版本内置模型包目录名；自动安装新版时一并清理，避免 TLM 加载重复包。 */
+    static final List<String> OBSOLETE_PACK_NAMES = List.of(
+            "star_witch_winefox-1.0.0");
 
     /** 相对包根目录的文件清单，与 {@link #RESOURCE_ROOT} 下的实际内容一一对应。 */
     static final List<String> PACK_FILES = List.of(
             "pack.mcmeta",
             "assets/touhou_little_maid_spell/maid_model.json",
             "assets/touhou_little_maid_spell/models/entity/stellar_witch.json",
+            "assets/touhou_little_maid_spell/models/entity/little_star_fox.json",
             "assets/touhou_little_maid_spell/textures/entity/stellar_witch.png",
+            "assets/touhou_little_maid_spell/textures/entity/little_star_fox.png",
             "assets/touhou_little_maid_spell/textures/maid_icon.png",
             "assets/touhou_little_maid_spell/lang/zh_cn.lang",
             "assets/touhou_little_maid_spell/lang/en_us.lang",
             "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.stellar_witch.main.animation.json",
             "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.stellar_witch.arm.animation.json",
             "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.stellar_witch.tlm.animation.json",
-            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.stellar_witch.iss.animation.json");
+            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.stellar_witch.iss.animation.json",
+            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.little_star_fox.main.animation.json",
+            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.little_star_fox.arm.animation.json",
+            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.little_star_fox.tlm.animation.json",
+            "assets/touhou_little_maid_spell/animation/touhou_little_maid_spell.little_star_fox.iss.animation.json");
 
     private TouhouLittleMaidModelPackInstaller() {
     }
@@ -50,18 +63,59 @@ public final class TouhouLittleMaidModelPackInstaller {
             return false;
         }
 
-        Path packRoot = FMLPaths.GAMEDIR.get().resolve(CUSTOM_PACK_DIR).resolve(PACK_NAME);
         try {
-            Files.createDirectories(packRoot);
-            for (String relativePath : PACK_FILES) {
-                copyBundledResource(relativePath, packRoot.resolve(relativePath));
-            }
+            Path packRoot = installTo(FMLPaths.GAMEDIR.get());
             MaidSpellMod.LOGGER.info("Installed Touhou Little Maid model pack at {}", packRoot);
             return true;
         } catch (IOException e) {
             MaidSpellMod.LOGGER.error("Failed to install Touhou Little Maid model pack", e);
             return false;
         }
+    }
+
+    static Path installTo(Path gameDirectory) throws IOException {
+        Path customPackRoot = gameDirectory.toAbsolutePath().normalize().resolve(CUSTOM_PACK_DIR);
+        Path packRoot = customPackRoot.resolve(PACK_NAME);
+        Files.createDirectories(packRoot);
+        for (String relativePath : PACK_FILES) {
+            copyBundledResource(relativePath, packRoot.resolve(relativePath));
+        }
+        cleanupObsoletePacks(customPackRoot);
+        return packRoot;
+    }
+
+    private static void cleanupObsoletePacks(Path customPackRoot) {
+        for (String obsoletePackName : OBSOLETE_PACK_NAMES) {
+            Path obsoletePack = customPackRoot.resolve(obsoletePackName).normalize();
+            if (!obsoletePack.startsWith(customPackRoot) || !Files.exists(obsoletePack)) {
+                continue;
+            }
+            try {
+                deleteRecursively(obsoletePack);
+                MaidSpellMod.LOGGER.info("Removed obsolete Touhou Little Maid model pack at {}", obsoletePack);
+            } catch (IOException e) {
+                MaidSpellMod.LOGGER.warn("Failed to remove obsolete Touhou Little Maid model pack at {}", obsoletePack, e);
+            }
+        }
+    }
+
+    private static void deleteRecursively(Path target) throws IOException {
+        Files.walkFileTree(target, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path directory, IOException exception) throws IOException {
+                if (exception != null) {
+                    throw exception;
+                }
+                Files.delete(directory);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     /**
