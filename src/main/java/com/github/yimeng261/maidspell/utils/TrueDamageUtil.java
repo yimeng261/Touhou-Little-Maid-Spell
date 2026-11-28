@@ -4,12 +4,14 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ITrueDamageRedirect;
 import com.github.yimeng261.maidspell.mixin.LivingEntityAccessor;
-import com.github.yimeng261.maidspell.mixin.accessor.LivingEntityInvoker;
+import com.github.yimeng261.maidspell.utils.truedamage.EntityCapabilityRegistry;
+import com.github.yimeng261.maidspell.utils.truedamage.PostWriteWatchdog;
+import com.github.yimeng261.maidspell.utils.truedamage.VitalityChannelProfile;
+import com.github.yimeng261.maidspell.utils.truedamage.VitalityCodec;
+import com.github.yimeng261.maidspell.utils.truedamage.VitalityMutationEngine;
 import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
@@ -20,34 +22,55 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+/**
+ * 真伤入口：请求排队到服务端 tick 末尾合并结算，经 {@link VitalityMutationEngine} 的多级写入管线改血，
+ * 再由 {@link PostWriteWatchdog} 跨 tick 复查写入是否站得住、致死后是否回弹。
+ */
 public class TrueDamageUtil {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final float HEALTH_TOLERANCE = 0.01f;
-    private static final float FAILED_ATTEMPT_GAP = Float.POSITIVE_INFINITY;
     private static final Queue<TrueDamageRequest> TRUE_DAMAGE_QUEUE = new ConcurrentLinkedQueue<>();
     private static final int MAX_QUEUED_DAMAGE_PER_TICK = 2048;
-    private static boolean applyingQueuedDamage;
+    private static final ThreadLocal<Integer> APPLYING_QUEUED_DAMAGE_DEPTH = new ThreadLocal<>();
 
     public static boolean isApplyingQueuedDamage() {
-        return applyingQueuedDamage;
+        Integer depth = APPLYING_QUEUED_DAMAGE_DEPTH.get();
+        return depth != null && depth > 0;
+    }
+
+    private static void enterApplyingQueuedDamage() {
+        Integer depth = APPLYING_QUEUED_DAMAGE_DEPTH.get();
+        APPLYING_QUEUED_DAMAGE_DEPTH.set(depth == null ? 1 : depth + 1);
+    }
+
+    private static void exitApplyingQueuedDamage() {
+        Integer depth = APPLYING_QUEUED_DAMAGE_DEPTH.get();
+        if (depth == null || depth <= 1) {
+            APPLYING_QUEUED_DAMAGE_DEPTH.remove();
+        } else {
+            APPLYING_QUEUED_DAMAGE_DEPTH.set(depth - 1);
+        }
     }
 
     public static boolean dealTrueDamage(LivingEntity target, float damage, LivingEntity attacker) {
-        if (canNotBeApplied(target) || damage <= 0.0f || target.level().isClientSide()) {
+        if (canNotBeApplied(target) || damage <= 0.0f || !Float.isFinite(damage) || target.level().isClientSide()) {
             return false;
         }
         if (target instanceof ITrueDamageRedirect redirect) {
             redirect.maidspell$onTrueDamageQueued();
+        } else {
+            VitalityMutationEngine.observeIfAdvancedTracked(target);
         }
         TRUE_DAMAGE_QUEUE.offer(new TrueDamageRequest(target, damage, attacker));
         return true;
     }
 
     /**
-     * Process queued true damage on the server tick. Requests for the same target are merged before one health write,
-     * avoiding repeated EntityData/NBT writes that can restore older health snapshots inside the same tick.
+     * 在服务端 tick 末尾先复查上一 tick 的写入是否稳定、致死目标是否回弹，再合并执行本 tick 的真伤队列；
+     * 同一目标的多笔请求合并成一次写入，免得同 tick 内反复写入把血量恢复成旧快照。
      */
     public static void processQueuedTrueDamage() {
+        PostWriteWatchdog.tick();
+
         Map<Integer, AggregatedTrueDamage> aggregated = new LinkedHashMap<>();
         int drained = 0;
         TrueDamageRequest request;
@@ -57,7 +80,8 @@ public class TrueDamageUtil {
                 continue;
             }
             LivingEntity attacker = request.attacker.get();
-            aggregated.computeIfAbsent(target.getId(), ignored -> new AggregatedTrueDamage(target)).add(request.damage, attacker);
+            aggregated.computeIfAbsent(target.getId(), ignored -> new AggregatedTrueDamage(target))
+                    .add(request.damage, attacker);
         }
         if (drained > MAX_QUEUED_DAMAGE_PER_TICK) {
             LOGGER.warn("[TrueDamage] queued true damage processing hit per-tick cap: remaining={}", TRUE_DAMAGE_QUEUE.size());
@@ -70,27 +94,28 @@ public class TrueDamageUtil {
             }
             if (target instanceof ITrueDamageRedirect redirect) {
                 // 这类实体的伤害契约挂在 hurt() 上，直写血量会绕过它
-                applyingQueuedDamage = true;
+                enterApplyingQueuedDamage();
                 try {
                     redirect.maidspell$redirectTrueDamage(damage.amount, damage.attacker);
                 } finally {
-                    applyingQueuedDamage = false;
+                    exitApplyingQueuedDamage();
                 }
                 return;
             }
             float currentHealth = target.getHealth();
             float newHealth = Math.max(0.0f, currentHealth - damage.amount);
-            LOGGER.info("[TrueDamage] queued apply merged target={} requests={} damage={} healthBefore={} healthAfter={}",
-                    describeTarget(target), damage.requests, damage.amount, currentHealth, newHealth);
-            setNewHealth(target, newHealth, damage.attacker);
+            VitalityMutationEngine.MutationReport report = VitalityMutationEngine.mutateHealth(target, newHealth, damage.attacker);
+            LOGGER.debug("[TrueDamage] queued apply merged target={} requests={} damage={} requested={} outcome={} before={} after={}",
+                    describeTarget(target), damage.requests, damage.amount, newHealth,
+                    report.outcome(), report.healthBefore(), report.healthAfter());
         });
     }
 
-
     public static void clearQueuedTrueDamage() {
         TRUE_DAMAGE_QUEUE.clear();
+        PostWriteWatchdog.clearAll();
+        VitalityChannelProfile.clearAll();
     }
-
 
     private static final class AggregatedTrueDamage {
         private final WeakReference<LivingEntity> target;
@@ -111,7 +136,10 @@ public class TrueDamageUtil {
         }
     }
 
-    private record TrueDamageRequest(WeakReference<LivingEntity> target, float damage, WeakReference<LivingEntity> attacker) {
+    private record TrueDamageRequest(
+            WeakReference<LivingEntity> target,
+            float damage,
+            WeakReference<LivingEntity> attacker) {
         private TrueDamageRequest(LivingEntity target, float damage, LivingEntity attacker) {
             this(new WeakReference<>(target), damage, new WeakReference<>(attacker));
         }
@@ -137,118 +165,17 @@ public class TrueDamageUtil {
     /**
      * @param settleDeath 写到 0 血时是否在这里结算死亡；仍在 hurt() 调用栈内的调用方传 false，
      *                    交给原版死亡判定收尾，否则死亡事件会触发两次，不死图腾也会把已死的实体拉回 1 血
+     * @return 是否精确生效
      */
     public static boolean setNewHealth(LivingEntity target, float newHealth, LivingEntity attacker, boolean settleDeath) {
-        if (canNotBeApplied(target)) {
+        if (canNotBeApplied(target) || target instanceof ITrueDamageRedirect) {
+            // 直写血量（包括回滚到记录值）会绕过 hurt()，对 ITrueDamageRedirect 实体始终关闭
             return false;
         }
-        if (target instanceof ITrueDamageRedirect) {
-            // 直写血量（包括回滚到记录值）会绕过 hurt()，对这类实体始终关闭
-            return false;
-        }
-
-        float healthGap = FAILED_ATTEMPT_GAP;
-
-        healthGap = tryEntityDataDamage(target, newHealth);
-        if (healthGap <= HEALTH_TOLERANCE) {
-            return finishHealthChange(target, newHealth, attacker, settleDeath);
-        }
-
-        healthGap = tryNBTDamage(target, newHealth);
-        if (healthGap <= HEALTH_TOLERANCE) {
-            return finishHealthChange(target, newHealth, attacker, settleDeath);
-        }
-        return false;
+        return VitalityMutationEngine.mutateHealth(target, newHealth, attacker, settleDeath).appliedExact();
     }
 
-    private static float tryEntityDataDamage(LivingEntity target, float newHealth) {
-        try {
-            EntityDataAccessor<Float> dataHealthIdAccessor = LivingEntityAccessor.getDataHealthIdAccessor();
-            target.getEntityData().set(dataHealthIdAccessor, newHealth);
-            return getHealthGap(target, newHealth);
-        } catch (Exception e) {
-            LOGGER.debug("[TrueDamage] EntityData damage failed: {}", e.getMessage());
-            return FAILED_ATTEMPT_GAP;
-        }
-    }
-
-    private static float tryNBTDamage(LivingEntity target, float newHealth) {
-        try {
-            CompoundTag nbt = new CompoundTag();
-            target.saveWithoutId(nbt);
-            float currentHealth = target.getHealth();
-            boolean modified = false;
-
-            // 根级 Health 同样只在数值与当前血量接近时尝试修改
-            if (nbt.contains("Health", Tag.TAG_ANY_NUMERIC)
-                    && isHealthMatch(nbt.getFloat("Health"), currentHealth)) {
-                nbt.putFloat("Health", newHealth);
-                modified = true;
-            }
-            if (modifyFloatValuesInNBT(nbt, currentHealth, newHealth)) {
-                modified = true;
-            }
-            if (modified) {
-                target.load(nbt);
-            }
-            return modified ? getHealthGap(target, newHealth) : FAILED_ATTEMPT_GAP;
-        } catch (Exception e) {
-            LOGGER.debug("[TrueDamage] NBT damage failed: {}", e.getMessage());
-            return FAILED_ATTEMPT_GAP;
-        }
-    }
-
-    private static boolean modifyFloatValuesInNBT(CompoundTag nbt, float originalHealth, float newHealth) {
-        boolean modified = false;
-        for (String key : nbt.getAllKeys()) {
-            if (nbt.get(key) instanceof net.minecraft.nbt.FloatTag) {
-                float value = nbt.getFloat(key);
-                if (isHealthMatch(value, originalHealth)) {
-                    nbt.putFloat(key, newHealth);
-                    modified = true;
-                }
-            } else if (nbt.get(key) instanceof CompoundTag compoundTag) {
-                if (modifyFloatValuesInNBT(compoundTag, originalHealth, newHealth)) {
-                    modified = true;
-                }
-            }
-        }
-        return modified;
-    }
-
-    private static boolean isHealthMatch(float value1, float value2) {
-        return Math.abs(value1 - value2) < HEALTH_TOLERANCE;
-    }
-
-    private static float getHealthGap(LivingEntity target, float expectedHealth) {
-        return Math.abs(target.getHealth() - expectedHealth);
-    }
-
-    private static boolean finishHealthChange(LivingEntity target, float newHealth, LivingEntity attacker, boolean settleDeath) {
-        if (settleDeath && newHealth <= 0.0f && target.getHealth() <= HEALTH_TOLERANCE) {
-            handleTrueDamageDeath(target, attacker);
-        }
-        return true;
-    }
-
-    private static void handleTrueDamageDeath(LivingEntity target, LivingEntity attacker) {
-        DamageSource damageSource = createDamageSource(target, attacker);
-        target.die(damageSource);
-        if (!target.isRemoved() && target.isDeadOrDying()) {
-            ((LivingEntityInvoker) target).maidspell$invokeTickDeath();
-        }
-    }
-
-    private static DamageSource createDamageSource(LivingEntity target, LivingEntity attacker) {
-        if (attacker instanceof Player player) {
-            return target.damageSources().playerAttack(player);
-        }
-        if (attacker != null) {
-            return target.damageSources().mobAttack(attacker);
-        }
-        return target.damageSources().generic();
-    }
-
+    /** 实体的血量同步字段与已学到的真伤写入通道的诊断信息。 */
     public static String getEntityDataInfo(LivingEntity entity) {
         try {
             EntityDataAccessor<Float> dataHealthIdAccessor = LivingEntityAccessor.getDataHealthIdAccessor();
@@ -257,23 +184,37 @@ public class TrueDamageUtil {
 
             StringBuilder sb = new StringBuilder();
             sb.append("=== EntityData Analysis for ").append(entity.getClass().getSimpleName()).append(" ===\n");
-            sb.append("Current Health: ").append(health).append("\n");
-            sb.append("Max Health: ").append(entity.getMaxHealth()).append("\n");
-            sb.append("Health Data ID: ").append(dataHealthIdAccessor.id()).append("\n");
+            sb.append("Dimension: ").append(entity.level().dimension().location()).append('\n');
+            sb.append("Current Health: ").append(health).append('\n');
+            sb.append("Max Health: ").append(entity.getMaxHealth()).append('\n');
+            sb.append("Health Data ID: ").append(dataHealthIdAccessor.id()).append('\n');
             sb.append("EntityData Health: ").append(entityDataHealth);
-            if (isHealthMatch(entityDataHealth, health)) {
+            if (Math.abs(entityDataHealth - health) <= VitalityCodec.MATCH_TOLERANCE) {
                 sb.append(" <- HEALTH MATCH");
             }
-            sb.append("\n");
+            sb.append('\n');
+
+            sb.append("\n=== Learned Vitality Profile ===\n");
+            VitalityChannelProfile profile = VitalityChannelProfile.peek(entity);
+            if (profile != null) {
+                sb.append(profile.describeSummary(entity));
+            } else {
+                sb.append("No profile recorded yet\n");
+            }
+
+            sb.append("Serializable Attachments: ")
+                    .append(EntityCapabilityRegistry.getSerializableProviders(entity).keySet())
+                    .append('\n');
+
             sb.append("\n=== NBT Health Information ===\n");
             try {
                 CompoundTag nbt = new CompoundTag();
                 entity.saveWithoutId(nbt);
                 if (nbt.contains("Health")) {
-                    sb.append("NBT Health: ").append(nbt.getFloat("Health")).append("\n");
+                    sb.append("NBT Health: ").append(nbt.getFloat("Health")).append('\n');
                 }
             } catch (Exception e) {
-                sb.append("Failed to read NBT: ").append(e.getMessage()).append("\n");
+                sb.append("Failed to read NBT: ").append(e.getMessage()).append('\n');
             }
             return sb.toString();
         } catch (Exception e) {
