@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.spell;
 
+import com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
@@ -146,7 +147,12 @@ public class SimplifiedSpellCaster {
             spellBookManager.castSpell(maid);
         }
 
-        boolean slashArt = hasSlashArt(maid.getMainHandItem());
+        ItemStack mainHand = maid.getMainHandItem();
+        if (GunCommonUtil.isGun(mainHand)) {
+            return;
+        }
+
+        boolean slashArt = hasSlashArt(mainHand);
         if(slashArt){
             //LOGGER.debug("[MaidSpell][Caster] vanilla melee suppressed by slash art maid={} tick={} target={}", maid.getId(), maid.tickCount, describeTarget(target));
             return;

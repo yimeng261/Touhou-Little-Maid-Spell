@@ -4,6 +4,7 @@ import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.api.task.IRangedAttackTask;
 import com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask;
+import com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil;
 import com.github.tartaricacid.touhoulittlemaid.entity.ai.brain.task.MaidRangedWalkToTarget;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.init.InitSounds;
@@ -61,7 +62,7 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
 
     @Override
     public boolean enableLookAndRandomWalk(@NotNull EntityMaid maid) {
-        return false; // 对于战斗任务，通常禁用随机行为以保持专注
+        return !maid.getBrain().hasMemoryValue(MemoryModuleType.ATTACK_TARGET);
     }
 
     @Override
@@ -99,11 +100,11 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
         BehaviorControl<EntityMaid> findTargetTask = StopAttackingIfTargetInvalid.create(target -> farAway(target, maid) || !SpellCombatMeleeTask.isValidSpellCombatTarget(maid, target));
         BehaviorControl<EntityMaid> moveToTargetTask = MaidRangedWalkToTarget.create(0.6f);
         BehaviorControl<EntityMaid> spellCastingTask = createSpellCastingBehavior(false);
-        BehaviorControl<EntityMaid> strafingTask = new SpellStrafingTask();
+        BehaviorControl<EntityMaid> strafingTask = createStrafingBehavior();
         // 添加高优先级的视线控制任务，阻止女仆看向玩家
         BehaviorControl<EntityMaid> lookControlTask = new CombatLookControlTask();
 
-        return Lists.newArrayList(
+        List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = Lists.newArrayList(
                 Pair.of(1, lookControlTask),      // 最高优先级，控制视线
                 Pair.of(2, supplementedTask),     // 提高战斗行为优先级
                 Pair.of(2, findTargetTask),
@@ -111,6 +112,15 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
                 Pair.of(2, spellCastingTask),
                 Pair.of(2, strafingTask)
         );
+        if (GunCommonUtil.isInstalled()) {
+            // Let the spell behavior start casting before the gun behavior checks the casting state.
+            tasks.add(Pair.of(5, new SpellCombatGunBehavior(this)));
+        }
+        return tasks;
+    }
+
+    protected BehaviorControl<EntityMaid> createStrafingBehavior() {
+        return new SpellStrafingTask();
     }
 
     /**
