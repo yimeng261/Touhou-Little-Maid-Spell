@@ -191,7 +191,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TRANSITIONING =
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
-    /** 玩家挑战结束后播放的行礼主动画。 */
+    /** 玩家挑战结束后播放的行礼动画（走 magic_casting 通道，压过主手持物动画）。 */
     private static final EntityDataAccessor<Boolean> CURTSYING =
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -218,7 +218,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     private static final int DEFEAT_RETURN_HOME_TICKS = WinefoxAction.DEFEAT.durationTicks();
 
     /** 玩家挑战结束后的行礼动画时长。 */
-    private static final int CURTSY_RETURN_HOME_TICKS = 6 * 20;
+    private static final int CURTSY_RETURN_HOME_TICKS = WinefoxAction.CURTSY.durationTicks();
 
     /** 驯服先需两场非限制胜利，之后再赢一场女仆零伤害且玩家伤害占比超过 60% 的战斗。 */
     private static final float VOW_PLAYER_DAMAGE_SHARE = 0.60F;

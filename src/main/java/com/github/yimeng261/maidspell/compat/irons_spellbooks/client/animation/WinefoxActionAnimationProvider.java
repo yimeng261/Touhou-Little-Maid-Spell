@@ -34,17 +34,21 @@ public class WinefoxActionAnimationProvider implements IMagicCastingAnimationPro
             return null;
         }
         WinefoxCastingAnimateState state = boss.castingAnimateState();
-        state.setCurrentPhase(currentPhase(boss, state));
+        IMagicCastingState.CastingPhase phase = currentPhase(boss, state);
+        state.setCurrentPhase(phase);
+        // When no Winefox action is active and a spell cast is underway, yield immediately so an
+        // unfinished INSTANT action tail does not block ISSCastingAnimationProvider in AnimationManager.
+        state.setCancelled(phase == IMagicCastingState.CastingPhase.NONE && boss.isCasting());
         return state;
     }
 
     /**
-     * 战败和循环动作持续报 CASTING；一次性动作首帧报 INSTANT，之后由 TLM 播完。
+     * 战败、战后行礼和循环动作持续报 CASTING；一次性动作首帧报 INSTANT，之后由 TLM 播完。
      * 其余状态交给 ISS 施法 provider。
      */
     private static IMagicCastingState.CastingPhase currentPhase(MagicalWinefoxBossEntity boss,
                                                                 WinefoxCastingAnimateState state) {
-        if (boss.isDefeated()) {
+        if (boss.isDefeated() || boss.isCurtsying()) {
             return IMagicCastingState.CastingPhase.CASTING;
         }
         WinefoxAction action = boss.animationAction();
@@ -70,6 +74,9 @@ public class WinefoxActionAnimationProvider implements IMagicCastingAnimationPro
         }
         if (boss.isDefeated()) {
             return build(WinefoxAction.DEFEAT.animationName(), WinefoxAction.DEFEAT.termination());
+        }
+        if (boss.isCurtsying()) {
+            return build(WinefoxAction.CURTSY.animationName(), WinefoxAction.CURTSY.termination());
         }
         WinefoxAction action = boss.animationAction();
         // 兜底：相位不是 NONE 才会走到这儿，所以 action 也不会是 NONE。留着是因为
