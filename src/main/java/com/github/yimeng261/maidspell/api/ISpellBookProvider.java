@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -24,6 +25,13 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
     protected final Function<UUID, T> dataFactory;
 
     /**
+     * 只查询不创建的数据获取方法，供卸载与死亡清理使用
+     */
+    private final Function<UUID, T> dataLookup;
+    private final Consumer<UUID> dataRemover;
+    private final Runnable dataClearer;
+
+    /**
      * 法术类的Class对象，用于类型识别
      */
     protected final Class<S> spellClass;
@@ -33,8 +41,15 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * @param dataFactory 数据工厂方法，根据女仆UUID获取或创建对应的法术数据
      * @param spellClass 法术类的Class对象
      */
-    protected ISpellBookProvider(Function<UUID, T> dataFactory, Class<S> spellClass) {
+    protected ISpellBookProvider(Function<UUID, T> dataFactory,
+                                 Function<UUID, T> dataLookup,
+                                 Consumer<UUID> dataRemover,
+                                 Runnable dataClearer,
+                                 Class<S> spellClass) {
         this.dataFactory = dataFactory;
+        this.dataLookup = dataLookup;
+        this.dataRemover = dataRemover;
+        this.dataClearer = dataClearer;
         this.spellClass = spellClass;
     }
 
@@ -69,6 +84,48 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
             return null;
         }
         return dataFactory.apply(maid.getUUID());
+    }
+
+    protected T getExistingData(UUID maidId) {
+        return maidId == null ? null : dataLookup.apply(maidId);
+    }
+
+    public boolean hasData(UUID maidId) {
+        return getExistingData(maidId) != null;
+    }
+
+    /**
+     * 女仆实体加载时调用，供需要绑定第三方运行时状态的提供者重写
+     */
+    public void onMaidJoin(EntityMaid maid) {
+    }
+
+    /**
+     * 停止提供者的运行时工作（不创建数据），并始终清除共享的实体引用
+     */
+    public final void releaseRuntimeReferences(EntityMaid maid) {
+        T data = getExistingData(maid.getUUID());
+        try {
+            releaseProviderRuntimeReferences(maid, data);
+        } finally {
+            if (data != null) {
+                data.releaseRuntimeReferences();
+            }
+        }
+    }
+
+    protected void releaseProviderRuntimeReferences(EntityMaid maid, T data) {
+        if (data != null && data.isCasting()) {
+            stopCasting(maid);
+        }
+    }
+
+    public void removeData(UUID maidId) {
+        dataRemover.accept(maidId);
+    }
+
+    public void clearAllData() {
+        dataClearer.run();
     }
 
     /**
@@ -113,10 +170,28 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
     }
 
     /**
-     * 更新法术冷却：每次一秒
+     * 更新法术冷却：每次一 tick
      */
     public void updateCooldown(EntityMaid maid){
         getData(maid).updateCooldowns();
+    }
+
+    /**
+     * 写入法术冷却，{@code baseTicks} 之上再叠加全局冷却倍率与饰品修正
+     */
+    public void applySpellCooldown(EntityMaid maid, String spellId, int baseTicks) {
+        T data = getData(maid);
+        if (data != null) {
+            data.setSpellCooldown(spellId, baseTicks, maid);
+        }
+    }
+
+    /**
+     * 剩余冷却 tick，不在冷却中为 0；不为女仆创建数据
+     */
+    public int getSpellCooldownRemaining(EntityMaid maid, String spellId) {
+        T data = getExistingData(maid.getUUID());
+        return data == null ? 0 : Math.max(0, data.getSpellCooldown(spellId));
     }
 
     public void refundCooldowns(EntityMaid maid, double refundRatio) {
@@ -153,11 +228,56 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
 
 
     /**
+     * 是否占用施法槽：占槽的 provider 同一时刻只有一个在施法（见 {@code SpellBookManager#castSpell}）。
+     * 与普攻并行、不影响朝向和动画的（如拔刀剑）返回 false
+     */
+    public boolean occupiesCastingSlot() {
+        return true;
+    }
+
+    /**
+     * 该模组的女仆施法动画是否由 provider 一方自行驱动；为 true 时本模组对应的施法动画对女仆让出。客户端也会调用
+     */
+    public boolean drivesOwnCastingAnimation() {
+        return false;
+    }
+
+    /**
+     * 本轮是否持有施法优先权（例如已选好法术、尚未起手）；为 true 时其余未持有优先权的占槽 provider 让出。
+     * 持有优先权的 provider 之间只对正在施法的一方让出，先起手的占槽。默认不持有
+     */
+    public boolean holdsCastPriority(EntityMaid maid) {
+        return false;
+    }
+
+    /**
      * 检查是否正在施法
      */
     public boolean isCasting(EntityMaid maid) {
         T data = getData(maid);
         return data != null && data.isCasting();
+    }
+
+    /**
+     * 精确对准目标：法术/弹幕通常直接读取 shooter 的朝向向量，普通的 lookAt 记忆不够即时，
+     * 这里把女仆的 yaw/pitch（含上一 tick 的 O 值）一次性同步到指向目标。各 Provider 共用。
+     */
+    protected void updatePreciseOrientation(EntityMaid maid, LivingEntity target) {
+        if (target == null) return;
+        double dx = target.getX() - maid.getX();
+        double dy = target.getEyeY() - maid.getEyeY();
+        double dz = target.getZ() - maid.getZ();
+        double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
+        float pitch = (float) (-(Math.atan2(dy, horizontalDistance) * 180.0 / Math.PI));
+        maid.setYRot(yaw);
+        maid.setXRot(pitch);
+        maid.setYHeadRot(yaw);
+        maid.yBodyRot = yaw;
+        maid.yRotO = yaw;
+        maid.xRotO = pitch;
+        maid.yHeadRotO = yaw;
+        maid.yBodyRotO = yaw;
     }
 
     /**

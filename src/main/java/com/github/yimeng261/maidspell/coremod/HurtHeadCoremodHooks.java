@@ -95,4 +95,9 @@ public final class HurtHeadCoremodHooks {
         }
     }
 
+    /** 头部提前返回时退出并拆箱；拆箱放在这里，被插桩的方法里就不会多出一处 Boolean.booleanValue 调用。 */
+    public static boolean maidspell$exitHurtHookWithResult(LivingEntity entity, Boolean result) {
+        maidspell$exitHurtHook(entity);
+        return result;
+    }
 }

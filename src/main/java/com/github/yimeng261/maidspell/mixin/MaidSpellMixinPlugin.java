@@ -1,7 +1,14 @@
 package com.github.yimeng261.maidspell.mixin;
 
 import net.neoforged.fml.loading.LoadingModList;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
@@ -26,6 +33,18 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String PSI_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.psi.";
     private static final String ARS_MOD_ID = "ars_nouveau";
     private static final String ARS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ars.";
+    private static final String USEFULMAGIC_MOD_ID = "usefulmagic";
+    private static final String USEFULMAGIC_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.usefulmagic.";
+    private static final String LEGENDARY_MONSTERS_MOD_ID = "legendary_monsters";
+    private static final String LEGENDARY_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.legendary.";
+    private static final String EXPLORERS_COMPASS_MOD_ID = "explorerscompass";
+    private static final String EXPLORERS_COMPASS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.explorerscompass.";
+    private static final String FTB_QUESTS_MOD_ID = "ftbquests";
+    private static final String FTB_QUESTS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ftbquests.";
+    private static final String TRAVELER_TITLES_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.travelerstitles.";
+    private static final String TRAVELER_TITLES_MOD_ID = "travelerstitles";
+    private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
+    private static final String TEST_PROBE_MIXIN_RESOURCE = "stagewright/CoremodRewriteFixtureMixin.class";
 
     private boolean isIronsSpellbooksLoaded = false;
     private boolean isTlmMagicAnimationSupported = false;
@@ -33,6 +52,11 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private boolean isGoetyLoaded = false;
     private boolean isPsiLoaded = false;
     private boolean isArsNouveauLoaded = false;
+    private boolean isUsefulMagicLoaded = false;
+    private boolean isLegendaryMonstersLoaded = false;
+    private boolean isExplorersCompassLoaded = false;
+    private boolean isFtbQuestsLoaded = false;
+    private boolean isTravelerTitlesLoaded = false;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -47,6 +71,11 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         isGoetyLoaded = LoadingModList.get().getModFileById(GOETY_MOD_ID) != null;
         isPsiLoaded = LoadingModList.get().getModFileById(PSI_MOD_ID) != null;
         isArsNouveauLoaded = LoadingModList.get().getModFileById(ARS_MOD_ID) != null;
+        isUsefulMagicLoaded = LoadingModList.get().getModFileById(USEFULMAGIC_MOD_ID) != null;
+        isLegendaryMonstersLoaded = LoadingModList.get().getModFileById(LEGENDARY_MONSTERS_MOD_ID) != null;
+        isExplorersCompassLoaded = LoadingModList.get().getModFileById(EXPLORERS_COMPASS_MOD_ID) != null;
+        isFtbQuestsLoaded = LoadingModList.get().getModFileById(FTB_QUESTS_MOD_ID) != null;
+        isTravelerTitlesLoaded = LoadingModList.get().getModFileById(TRAVELER_TITLES_MOD_ID) != null;
     }
 
     @Override
@@ -76,6 +105,21 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(ARS_MIXIN_PACKAGE)) {
             return isArsNouveauLoaded;
         }
+        if (mixinClassName.startsWith(USEFULMAGIC_MIXIN_PACKAGE)) {
+            return isUsefulMagicLoaded;
+        }
+        if (mixinClassName.startsWith(LEGENDARY_MIXIN_PACKAGE)) {
+            return isLegendaryMonstersLoaded;
+        }
+        if (mixinClassName.startsWith(EXPLORERS_COMPASS_MIXIN_PACKAGE)) {
+            return isExplorersCompassLoaded;
+        }
+        if (mixinClassName.startsWith(FTB_QUESTS_MIXIN_PACKAGE)) {
+            return isFtbQuestsLoaded;
+        }
+        if (mixinClassName.startsWith(TRAVELER_TITLES_MIXIN_PACKAGE)) {
+            return isTravelerTitlesLoaded;
+        }
 
         // 其他 Mixin 正常加载
         return true;
@@ -87,7 +131,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public List<String> getMixins() {
-        return null;
+        // StageWright 测试运行把 testmod 并进本模组，探针 mixin 只在那时存在；发布 jar 里没有它
+        return MaidSpellMixinPlugin.class.getResource(TEST_PROBE_MIXIN_RESOURCE) != null ? List.of(TEST_PROBE_MIXIN) : null;
     }
 
     @Override
@@ -96,5 +141,37 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (!targetClassName.equals("net.minecraft.world.entity.Entity") || !mixinClassName.endsWith(".EntityMixin")) return;
+        // 其他模组的 Accessor setter 在启动扫描之后才生成进 Entity，只能在这里给直接写字段的位置补闸。
+        for (var method : targetClass.methods) {
+            if (method.name.equals("<init>")) continue;
+            for (var instruction : method.instructions.toArray()) {
+                if (!(instruction instanceof FieldInsnNode field) || field.getOpcode() != Opcodes.PUTFIELD
+                        || !field.owner.equals(targetClass.name)) continue;
+                String guard;
+                if (field.name.equals("removalReason")
+                        && !method.name.equals("setRemoved") && !method.name.equals("unsetRemoved")) {
+                    guard = "allowDirectRemovalFlagWrite";
+                } else if (field.name.equals("levelCallback") && !method.name.equals("setLevelCallback")) {
+                    guard = "allowDirectLevelCallbackWrite";
+                } else continue;
+                var denied = new LabelNode();
+                var exit = new LabelNode();
+                var gate = new InsnList();
+                gate.add(new InsnNode(Opcodes.DUP2));
+                gate.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        "com/github/yimeng261/maidspell/coremod/AnchorWriteHooks", guard,
+                        "(L" + targetClass.name + ";" + field.desc + ")Z", false));
+                gate.add(new JumpInsnNode(Opcodes.IFEQ, denied));
+                method.instructions.insertBefore(field, gate);
+                var end = new InsnList();
+                end.add(new JumpInsnNode(Opcodes.GOTO, exit));
+                end.add(denied);
+                end.add(new InsnNode(Opcodes.POP2));
+                end.add(exit);
+                method.instructions.insert(field, end);
+                method.maxStack += 2;
+            }
+        }
     }
 }
