@@ -1,5 +1,14 @@
 # Changelog / 变更日志
 
+## 1.9.3-neoforge
+
+### 修复 / Bug Fixes
+
+- 修复与 Create 及 Sable（Create Aeronautics 等的前置）同时安装时游戏无法启动的问题：锚定核心的保护不再替换其他模组类里的原有调用，依赖这些调用的模组注入照常生效 /
+  Fixed the game failing to start when installed alongside Create and Sable (required by Create Aeronautics and
+  others): the Anchor Core's protection no longer replaces existing calls in other mods' classes, so mods that inject
+  at those calls keep working
+
 ## 1.9.2-neoforge
 
 ### 新增功能 / New Features

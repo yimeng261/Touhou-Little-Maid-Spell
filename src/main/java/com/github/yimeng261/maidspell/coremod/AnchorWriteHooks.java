@@ -78,37 +78,58 @@ public final class AnchorWriteHooks {
                 || (entity.isRemoved() && next == EntityInLevelCallback.NULL);
     }
 
+    /**
+     * 字段读写与集合调用的站点保留原指令：fieldRead / view 收到（接收者, 结果）登记后返回结果，
+     * fieldWrite / mutation / clientRemoval 收到原操作的全部操作数，只回答是否放行。
+     * VarHandle 访问与反射查找的站点整条换成这里链接的原操作。
+     */
     public static CallSite link(MethodHandles.Lookup caller, String kind, MethodType type, int opcode,
                                 String owner, String name) throws ReflectiveOperationException {
         Class<?> receiver = type.parameterType(0);
-        MethodHandle original = switch (kind) {
-            case "fieldRead" -> caller.findGetter(receiver, name, type.returnType());
-            case "fieldWrite" -> caller.findSetter(receiver, name, type.parameterType(1));
-            default -> caller.findVirtual(receiver, name, type.dropParameterTypes(0, 1));
-        };
-        original = original.asType(type);
+        switch (kind) {
+            case "fieldRead", "view" -> {
+                MethodHandle record = LOOKUP.findStatic(AnchorWriteHooks.class, "recorded",
+                        MethodType.methodType(Object.class, String.class, String.class, Object.class, Object.class));
+                return new ConstantCallSite(MethodHandles.insertArguments(record, 0, kind, name).asType(type));
+            }
+            case "fieldWrite", "mutation", "clientRemoval" -> {
+                MethodHandle getter = kind.equals("fieldWrite") && !name.equals("removalReason")
+                        ? caller.findGetter(receiver, name, type.parameterType(1)) : null;
+                MethodHandle test = allowedTest(getter, kind, name, type);
+                if (kind.equals("mutation")) {
+                    MethodHandle pass = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, type.parameterList());
+                    test = guardReceiver(type, pass, test, "knownIndex");
+                }
+                return new ConstantCallSite(test);
+            }
+            default -> {
+            }
+        }
 
+        MethodHandle original = caller.findVirtual(receiver, name, type.dropParameterTypes(0, 1)).asType(type);
         if (kind.equals("handleRead")) {
             return new ConstantCallSite(guardReceiver(type, original, observe(original, type, kind, name), "knownHandle"));
         }
-        if (kind.equals("view")) {
-            return new ConstantCallSite(guardReceiver(type, original, observe(original, type, kind, name), "knownIndex"));
-        }
-        if (kind.equals("fieldRead") || kind.equals("lookup")) {
+        if (kind.equals("lookup")) {
             return new ConstantCallSite(observe(original, type, kind, name));
         }
+        MethodHandle guarded = MethodHandles.guardWithTest(allowedTest(null, kind, name, type.changeReturnType(boolean.class)),
+                original, MethodHandles.empty(type));
+        return new ConstantCallSite(guardReceiver(type, original, guarded, "knownHandle"));
+    }
 
-        MethodHandle getter = kind.equals("fieldWrite") && !name.equals("removalReason")
-                ? caller.findGetter(receiver, name, type.parameterType(1)) : null;
+    private static MethodHandle allowedTest(MethodHandle getter, String kind, String name, MethodType type)
+            throws ReflectiveOperationException {
         MethodHandle test = LOOKUP.findStatic(AnchorWriteHooks.class, "allowed",
                 MethodType.methodType(boolean.class, MethodHandle.class, String.class, String.class, Object[].class));
-        test = MethodHandles.insertArguments(test, 0, getter, kind, name).asCollector(Object[].class, type.parameterCount());
-        MethodHandle guarded = MethodHandles.guardWithTest(test.asType(type.changeReturnType(boolean.class)),
-                original, MethodHandles.empty(type));
-        if (kind.equals("mutation") || kind.equals("handleWrite")) {
-            guarded = guardReceiver(type, original, guarded, kind.equals("mutation") ? "knownIndex" : "knownHandle");
-        }
-        return new ConstantCallSite(guarded);
+        return MethodHandles.insertArguments(test, 0, getter, kind, name)
+                .asCollector(Object[].class, type.parameterCount()).asType(type);
+    }
+
+    private static Object recorded(String kind, String name, Object receiver, Object value) {
+        if (kind.equals("fieldRead")) AnchorIndexWriteGuard.observe(receiver, name, value);
+        else if (AnchorIndexWriteGuard.isObserved(receiver)) AnchorIndexWriteGuard.observeView(receiver, value);
+        return value;
     }
 
     private static MethodHandle guardReceiver(MethodType type, MethodHandle fallback, MethodHandle guarded, String test)
@@ -139,9 +160,7 @@ public final class AnchorWriteHooks {
                         : AnchorIndexWriteGuard.slot((Class<?>) args[1], (String) args[2]);
                 if (slot != null) HANDLES.put((VarHandle) value, slot);
             }
-            case "fieldRead" -> AnchorIndexWriteGuard.observe(args[0], name, value);
             case "handleRead" -> AnchorIndexWriteGuard.observe(args[1], HANDLES.get(args[0]), value);
-            case "view" -> AnchorIndexWriteGuard.observeView(args[0], value);
             default -> throw new AssertionError(kind);
         }
         return value;
