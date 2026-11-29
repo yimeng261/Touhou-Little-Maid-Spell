@@ -173,7 +173,9 @@ final class AnchorWriteSites {
         rest.add(new JumpInsnNode(Opcodes.GOTO, end));
         rest.add(skip);
         rest.add(new InsnNode(Opcodes.POP));
-        if (result.getSort() != Type.VOID) rest.add(defaultValue(result));
+        // 默认值也经 invokedynamic 取：插一条常量指令会让别的模组按常量定位的注入多匹配一处。
+        if (result.getSort() != Type.VOID) rest.add(new InvokeDynamicInsnNode("defaultValue", "()" + result.getDescriptor(),
+                LINK, call.getOpcode(), call.owner, call.name));
         rest.add(end);
         method.instructions.insert(call, rest);
     }
@@ -202,15 +204,5 @@ final class AnchorWriteSites {
         }
         method.maxLocals = Math.max(method.maxLocals, next);
         return slots;
-    }
-
-    private static AbstractInsnNode defaultValue(Type type) {
-        return new InsnNode(switch (type.getSort()) {
-            case Type.LONG -> Opcodes.LCONST_0;
-            case Type.FLOAT -> Opcodes.FCONST_0;
-            case Type.DOUBLE -> Opcodes.DCONST_0;
-            case Type.OBJECT, Type.ARRAY -> Opcodes.ACONST_NULL;
-            default -> Opcodes.ICONST_0;
-        });
     }
 }

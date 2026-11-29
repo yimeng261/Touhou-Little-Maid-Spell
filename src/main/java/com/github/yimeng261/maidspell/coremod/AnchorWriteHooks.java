@@ -85,6 +85,7 @@ public final class AnchorWriteHooks {
      */
     public static CallSite link(MethodHandles.Lookup caller, String kind, MethodType type, int opcode,
                                 String owner, String name) throws ReflectiveOperationException {
+        if (kind.equals("defaultValue")) return new ConstantCallSite(MethodHandles.zero(type.returnType()));
         Class<?> receiver = type.parameterType(0);
         switch (kind) {
             case "fieldRead", "view" -> {
