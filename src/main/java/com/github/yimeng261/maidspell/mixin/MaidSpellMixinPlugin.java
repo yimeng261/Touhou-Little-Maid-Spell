@@ -43,6 +43,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String FTB_QUESTS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ftbquests.";
     private static final String TRAVELER_TITLES_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.travelerstitles.";
     private static final String TRAVELER_TITLES_MOD_ID = "travelerstitles";
+    private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
+    private static final String TEST_PROBE_MIXIN_RESOURCE = "stagewright/CoremodRewriteFixtureMixin.class";
 
     private boolean isIronsSpellbooksLoaded = false;
     private boolean isTlmMagicAnimationSupported = false;
@@ -129,7 +131,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public List<String> getMixins() {
-        return null;
+        // StageWright 测试运行把 testmod 并进本模组，探针 mixin 只在那时存在；发布 jar 里没有它
+        return MaidSpellMixinPlugin.class.getResource(TEST_PROBE_MIXIN_RESOURCE) != null ? List.of(TEST_PROBE_MIXIN) : null;
     }
 
     @Override

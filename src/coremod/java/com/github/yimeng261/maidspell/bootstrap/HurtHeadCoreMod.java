@@ -103,13 +103,13 @@ public final class HurtHeadCoreMod implements ICoreMod {
     /**
      * 只读类头和方法签名，记录父类关系与声明了 hurt 的类。
      */
-    private static final class HierarchyScan {
+    static final class HierarchyScan {
         private final Map<String, String> superClasses = new HashMap<>();
         private final Set<String> hurtDeclarers = new HashSet<>();
         private final Map<String, Boolean> livingCache = new HashMap<>();
-        private final Set<String> anchorWriters = new LinkedHashSet<>();
+        final Set<String> anchorWriters = new LinkedHashSet<>();
 
-        private void scanRoot(Path root) {
+        void scanRoot(Path root) {
             try (Stream<Path> paths = Files.walk(root)) {
                 paths.filter(path -> {
                             String name = path.toString();
@@ -166,7 +166,7 @@ public final class HurtHeadCoreMod implements ICoreMod {
             }
         }
 
-        private Set<String> findTargets() {
+        Set<String> findTargets() {
             Set<String> targets = new TreeSet<>();
             for (String className : this.hurtDeclarers) {
                 if (isLiving(className)) {
@@ -297,16 +297,10 @@ public final class HurtHeadCoreMod implements ICoreMod {
 
         @Override
         public MethodNode transform(MethodNode methodNode, ITransformerVotingContext context) {
-            if ((methodNode.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
-                    || hasEnterHook(methodNode)) {
-                return methodNode;
-            }
             try {
-                injectExit(methodNode);
-                injectExceptionExit(methodNode);
-                injectHead(methodNode);
-                methodNode.maxStack += 4;
-                LOGGER.debug("[MaidSpell/Coremod] 已插桩 hurt: {}（{}）", context.getClassName(), context.getReason());
+                if (instrumentHurt(methodNode)) {
+                    LOGGER.debug("[MaidSpell/Coremod] 已插桩 hurt: {}（{}）", context.getClassName(), context.getReason());
+                }
             } catch (RuntimeException exception) {
                 LOGGER.error("[MaidSpell/Coremod] 插桩 {} 的 hurt 失败", context.getClassName(), exception);
             }
@@ -332,6 +326,17 @@ public final class HurtHeadCoreMod implements ICoreMod {
         public String[] labels() {
             return new String[]{LABEL};
         }
+    }
+
+    static boolean instrumentHurt(MethodNode methodNode) {
+        if ((methodNode.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || hasEnterHook(methodNode)) {
+            return false;
+        }
+        injectExit(methodNode);
+        injectExceptionExit(methodNode);
+        injectHead(methodNode);
+        methodNode.maxStack += 4;
+        return true;
     }
 
     private static boolean hasEnterHook(MethodNode methodNode) {
