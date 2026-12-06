@@ -97,7 +97,7 @@ public class OmniraProvider extends ISpellBookProvider<MaidOmniraSpellData, Item
 
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidOmniraSpellData data = getData(maid);
+        MaidOmniraSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || disabled) {
             return;
         }
@@ -117,7 +117,7 @@ public class OmniraProvider extends ISpellBookProvider<MaidOmniraSpellData, Item
 
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidOmniraSpellData data = getData(maid);
+        MaidOmniraSpellData data = getExistingData(maid);
         if (data != null && data.isCasting()) {
             data.resetCastingState();
         }
