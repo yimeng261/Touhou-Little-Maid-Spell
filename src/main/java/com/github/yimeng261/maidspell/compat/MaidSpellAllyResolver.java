@@ -32,7 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 /**
- * Central friendly-fire and target-alliance resolver for player/maid summon ecosystems.
+ * 玩家、女仆及其召唤物之间的友伤与目标结盟判定入口。
  */
 public final class MaidSpellAllyResolver {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -346,7 +346,7 @@ public final class MaidSpellAllyResolver {
         if (!couldHaveOwner(entity)) {
             return DirectOwner.EMPTY;
         }
-        Entity owner = getDirectOwner(entity);
+        Entity owner = getOwnerOfOwnerCapable(entity);
         UUID ownerId = getDirectOwnerId(entity);
         return owner == null && ownerId == null ? DirectOwner.EMPTY : new DirectOwner(owner, ownerId);
     }
@@ -362,7 +362,13 @@ public final class MaidSpellAllyResolver {
     @Nullable
     private static Entity getDirectOwner(Entity entity) {
         // 按类缓存的判断先挡掉不可能有主人的实体，普通生物不用走下面整串 instanceof
-        if (!couldHaveOwner(entity) || entity instanceof Player) {
+        return couldHaveOwner(entity) ? getOwnerOfOwnerCapable(entity) : null;
+    }
+
+    /** 调用方已确认 {@link #couldHaveOwner} 为真 */
+    @Nullable
+    private static Entity getOwnerOfOwnerCapable(Entity entity) {
+        if (entity instanceof Player) {
             return null;
         }
         // 铁魔法召唤物、Goety 仆从和两边的法术实体按桥接表取，排在原版 OwnableEntity 之前
