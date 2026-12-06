@@ -65,9 +65,13 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
                 MaidIronsSpellData::remove, MaidIronsSpellData::clearAll, SpellSlot.class);
     }
 
+    /**
+     * 建档时也经 {@link #onMaidJoin} 绑定：附属模组替换本 provider 时靠覆写 onMaidJoin 放弃绑定，
+     * 直接在这里绑定会绕过它，让女仆的 SyncedSpellData 同步覆盖对方自己的施法状态
+     */
     @Override
     protected void onDataCreated(EntityMaid maid, MaidIronsSpellData data) {
-        data.bindSyncedSpellData(maid);
+        onMaidJoin(maid);
     }
 
     @Override
