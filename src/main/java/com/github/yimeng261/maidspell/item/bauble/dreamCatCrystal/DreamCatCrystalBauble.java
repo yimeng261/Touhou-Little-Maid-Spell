@@ -271,6 +271,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         // 卸下时清除无敌状态
         baubleItem.remove(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_TICKS);
         baubleItem.remove(MaidSpellDataComponents.DREAM_CRYSTAL_INVULNERABLE_UNTIL);
+        WEARERS_IN_IMPRINT.remove(maid.getUUID());
         removeWearerEffects(maid);
     }
 
@@ -279,6 +280,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
             return;
         }
         BOOSTED_MAIDS.remove(maidId);
+        WEARERS_IN_IMPRINT.remove(maidId);
     }
 
     public void removeWearerEffects(LivingEntity maid) {
@@ -347,7 +349,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
 
     // ========== 无敌到期处理 ==========
     /**
-     * 无敌按截止时间判断，物品组件只在复活、离开归隐之地和到期时改写，Curios 不会因此反复触发卸下、装备。
+     * 无敌按截止时间判断，物品组件只在复活、离开归隐之地或拓印核心范围和到期时改写，Curios 不会因此反复触发卸下、装备。
      */
     private void handleInvulnerable(LivingEntity wearer, ItemStack baubleItem) {
         MinecraftServer server = wearer.getServer();
@@ -688,6 +690,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
     public static void clearScheduledEffects() {
         BOOSTED_MAIDS.clear();
         BOOSTED_MAID_EXPIRIES.clear();
+        WEARERS_IN_IMPRINT.clear();
     }
 
     /**
