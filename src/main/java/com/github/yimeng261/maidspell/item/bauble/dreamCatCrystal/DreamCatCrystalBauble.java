@@ -32,6 +32,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -51,6 +52,7 @@ import javax.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 /** 梦云水晶的战斗、支援、耐久修复与复活效果。具体数值由各处理方法维护。 */
 public class DreamCatCrystalBauble implements IMaidBauble {
@@ -142,6 +144,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
             // 2. 弹幕溅射：对目标周围 5 格内的敌方实体造成 10% 伤害
             if (!maid.level().isClientSide()) {
                 float barrageDamage = damage * 0.1f;
+                Predicate<Entity> friendlyToMaid = MaidSpellAllyResolver.friendlyTo(maid);
                 maid.level().getEntitiesOfClass(
                         LivingEntity.class,
                         target.getBoundingBox().inflate(5.0),
@@ -150,7 +153,7 @@ public class DreamCatCrystalBauble implements IMaidBauble {
                                 && IAuthoritativeHealth.combatAlive(entity)
                                 && !(entity instanceof Player)
                                 && !(entity instanceof EntityMaid)
-                                && !MaidSpellAllyResolver.areFriendly(maid, entity)
+                                && !friendlyToMaid.test(entity)
                 ).forEach(nearby -> TrueDamageUtil.dealTrueDamage(nearby, barrageDamage, maid));
             }
 
@@ -445,10 +448,11 @@ public class DreamCatCrystalBauble implements IMaidBauble {
         long expiry = PortableTimerMath.saturatingAdd(PortableTimerMath.overworldGameTime(server), 40L); // 40 tick 有效期（比 20tick 扫描间隔多 20tick 缓冲）
 
         // 扫描 20 格内的友方女仆（排除自身与敌对女仆）
+        Predicate<Entity> friendlyToSource = MaidSpellAllyResolver.friendlyTo(sourceMaid);
         List<EntityMaid> nearbyMaids = sourceMaid.level().getEntitiesOfClass(
                 EntityMaid.class,
                 sourceMaid.getBoundingBox().inflate(20.0),
-                m -> m != sourceMaid && m.isAlive() && MaidSpellAllyResolver.areFriendly(sourceMaid, m)
+                m -> m != sourceMaid && m.isAlive() && friendlyToSource.test(m)
         );
 
         for (EntityMaid nearMaid : nearbyMaids) {

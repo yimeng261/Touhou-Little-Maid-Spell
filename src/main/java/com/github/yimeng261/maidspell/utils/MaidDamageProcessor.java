@@ -8,7 +8,6 @@ import com.github.yimeng261.maidspell.item.bauble.silverCercis.SilverCercisBaubl
 import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.CombatEntry;
 import net.minecraft.world.damagesource.CombatTracker;
 import net.minecraft.world.entity.LivingEntity;
@@ -97,10 +96,7 @@ public final class MaidDamageProcessor {
                 new ArrayList<>(Global.baubleSetHealthFinalHandlers.entrySet());
         finalHandlers.sort(Comparator
                 .comparingInt((Map.Entry<Item, Function<DataItem, Void>> e) -> finalHandlerPriority(e.getKey()))
-                .thenComparing(e -> {
-                    ResourceLocation key = BuiltInRegistries.ITEM.getKey(e.getKey());
-                    return key == null ? "" : key.toString();
-                }));
+                .thenComparing(e -> BuiltInRegistries.ITEM.getKey(e.getKey()).toString()));
         for (Map.Entry<Item, Function<DataItem, Void>> entry : finalHandlers) {
             if (dataItem.isCanceled()) {
                 return;
