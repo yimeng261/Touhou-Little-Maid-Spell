@@ -116,6 +116,12 @@ public class MaidSpellEventHandler {
             if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
                 maid.getServer().execute(() -> {
                     if (maid.isAddedToLevel()) MaidHardRemovalProtection.rememberIfProtected(maid);
+                    // 跨维度传送可能落在无人加载的区块，女仆不 tick 锚定核心就接不了手，先挂临时票据
+                    if (!maid.isRemoved() && maid.level() instanceof ServerLevel level
+                            && !level.isPositionEntityTicking(maid.blockPosition())) {
+                        ChunkPos chunkPos = maid.chunkPosition();
+                        level.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
+                    }
                 });
             }
 
@@ -309,8 +315,8 @@ public class MaidSpellEventHandler {
 
     /**
      * 监听实体跨维度传送事件。
-     * 玩家离开归隐之地时清理待恢复位置；女仆跨维度后的区块强加载由锚定核心
-     * 每刻跟随所在区块处理，离开世界时由 onEntityLeaveLevel 释放。
+     * 玩家离开归隐之地时清理待恢复位置；女仆跨维度后由 onEntityJoinLevel 在新维度挂临时票据，
+     * 锚定核心每刻跟随所在区块接手强加载，离开世界时由 onEntityLeaveLevel 释放。
      */
     @SubscribeEvent
     public static void onEntityTravelToDimension(EntityTravelToDimensionEvent event) {
