@@ -314,12 +314,12 @@ public class RetreatDimensionData extends SavedData {
         DimensionInfo info = playerDimensions.computeIfAbsent(playerUUID, DimensionInfo::new);
         if (!info.structureGenerated) {
             info.structureGenerated = true;
-            info.foundStructurePos = pos;
+            info.foundStructurePos = pos.immutable();
             setDirty();
             MaidSpellMod.LOGGER.info("Persisted structure generated flag for player {} at {}", playerUUID, pos);
         } else if (info.foundStructurePos == null) {
             // 旧存档生成结构时没有记位置，寻风之铃搜到后补上
-            info.foundStructurePos = pos;
+            info.foundStructurePos = pos.immutable();
             setDirty();
             MaidSpellMod.LOGGER.info("Backfilled structure position for player {} at {}", playerUUID, pos);
         }

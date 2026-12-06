@@ -450,21 +450,14 @@ public class PlayerRetreatManager {
         Set<UUID> referencedPlayers = new HashSet<>();
         OfflinePlayerDataScan.playerDimensions(server).forEach((playerUUID, dimensionKey) -> {
             if (TheRetreatDimension.isRetreatDimension(dimensionKey.location())) {
-                referencedPlayers.add(playerUUID);
-                retreatDimensions.putIfAbsent(dimensionKey, resolvePlayerDimensionOwner(dimensionKey, playerUUID));
+                collectRetreatReference(dimensionKey, playerUUID, retreatDimensions, referencedPlayers);
             }
         });
 
         // 单人或局域网房主的数据以 level.dat 的 Data.Player 为准，需一并扫描
         OfflinePlayerDataScan.HostPlayerDimension host = OfflinePlayerDataScan.hostPlayerDimension(server);
         if (host != null && TheRetreatDimension.isRetreatDimension(host.dimension().location())) {
-            UUID ownerUUID = resolvePlayerDimensionOwner(host.dimension(), host.player());
-            if (host.player() != null) {
-                referencedPlayers.add(host.player());
-            } else if (ownerUUID != null) {
-                referencedPlayers.add(ownerUUID);
-            }
-            retreatDimensions.putIfAbsent(host.dimension(), ownerUUID);
+            collectRetreatReference(host.dimension(), host.player(), retreatDimensions, referencedPlayers);
         }
 
         // 锚定核心女仆所在的归隐之地也要预载，否则其中的强加载区块开服后不会恢复
@@ -478,6 +471,19 @@ public class PlayerRetreatManager {
         });
 
         return new PlayerDataRetreatReferences(retreatDimensions, referencedPlayers);
+    }
+
+    /** 记下停留在归隐之地的玩家；缺少玩家 UUID 时改记从维度名解析出的主人 */
+    private static void collectRetreatReference(ResourceKey<Level> dimensionKey,
+                                                @Nullable UUID playerUUID,
+                                                Map<ResourceKey<Level>, UUID> retreatDimensions,
+                                                Set<UUID> referencedPlayers) {
+        UUID ownerUUID = resolvePlayerDimensionOwner(dimensionKey, playerUUID);
+        UUID referencedPlayer = playerUUID != null ? playerUUID : ownerUUID;
+        if (referencedPlayer != null) {
+            referencedPlayers.add(referencedPlayer);
+        }
+        retreatDimensions.putIfAbsent(dimensionKey, ownerUUID);
     }
 
     /**
