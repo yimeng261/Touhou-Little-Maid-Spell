@@ -161,8 +161,9 @@ public class RetreatManager {
     public static void unregisterDimension(ResourceKey<Level> key) {
         generatedDimensions.remove(key);
 
+        String dimId = key.location().toString();
         for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
-            if (isSearchInDimension(entry.getKey(), key)) {
+            if (isSearchInDimension(entry.getKey(), dimId)) {
                 StructureSearchWorker worker = entry.getValue();
                 if (ongoingSearches.remove(entry.getKey(), worker) && worker != null) {
                     worker.cancel();
@@ -190,8 +191,9 @@ public class RetreatManager {
         if (key == null) {
             return false;
         }
+        String dimId = key.location().toString();
         for (String searchKey : ongoingSearches.keySet()) {
-            if (isSearchInDimension(searchKey, key)) {
+            if (isSearchInDimension(searchKey, dimId)) {
                 return true;
             }
         }
@@ -199,9 +201,9 @@ public class RetreatManager {
     }
 
     /** 搜索 key 见 {@link #makeSearchKey}：私人模式就是维度 ID，共享模式是「维度 ID:玩家 UUID」。 */
-    private static boolean isSearchInDimension(String searchKey, ResourceKey<Level> key) {
-        String dimId = key.location().toString();
-        return searchKey.equals(dimId) || searchKey.startsWith(dimId + ":");
+    private static boolean isSearchInDimension(String searchKey, String dimId) {
+        return searchKey.startsWith(dimId)
+                && (searchKey.length() == dimId.length() || searchKey.charAt(dimId.length()) == ':');
     }
 
     // ========== 搜索信号量 ==========
@@ -295,8 +297,8 @@ public class RetreatManager {
     }
 
     /**
-     * [服务器重启恢复] 直接将维度标记为已生成（跳过 pending 阶段）。
-     * 仅供 PlayerRetreatManager.onServerStarted() 在恢复持久化数据时使用。
+     * 按持久化记录直接将维度标记为已生成（跳过 pending 阶段）。
+     * 由 PlayerRetreatManager 在建立、重建或缓存已有私人维度时调用，维度空闲卸载后再载入也要靠它恢复名额。
      */
     public static void restoreStructureGenerated(ResourceKey<Level> key) {
         generatedDimensions.add(key);

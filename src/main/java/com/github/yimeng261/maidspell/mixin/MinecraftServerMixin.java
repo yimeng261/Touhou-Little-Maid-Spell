@@ -132,15 +132,6 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
         }
     }
 
-    @Unique
-    private static void maidspell$markWorldsDirty(MinecraftServer server) {
-        try {
-            server.getClass().getMethod("markWorldsDirty").invoke(server);
-        } catch (Exception ignored) {
-            // 如果方法不存在，说明是不同版本的 Forge，忽略即可
-        }
-    }
-
     @Override
     public boolean maidspell$createWorld(ResourceKey<Level> key, ResourceLocation dimensionTypeKey) {
         try {
@@ -222,8 +213,7 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
             // 添加到世界Map（与后台线程读兜底同步，并刷新只读快照避免 LinkedHashMap 结构修改竞争）
             synchronized (this.levels) {
                 levels.put(key, newLevel);
-                this.maidspell$cachedOverworld = levels.get(Level.OVERWORLD);
-                this.maidspell$offThreadLevelsView = Map.copyOf(levels);
+                maidspell$refreshLevelsSnapshot();
             }
 
             // 注册世界边界监听器
@@ -250,9 +240,8 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
                 MaidSpellMod.LOGGER.warn("Failed to initialize dimension data storage for: {}", key.location(), e);
             }
 
-            // 尝试调用 Forge 注入的 markWorldsDirty 方法
-            // 该方法通知服务器世界列表已更改，确保 getAllLevels() 等方法能获取到最新列表
-            maidspell$markWorldsDirty(server);
+            // 通知服务器世界列表已更改，确保 NeoForge 的 tick 循环换用最新的世界数组
+            server.markWorldsDirty();
 
             MaidSpellMod.LOGGER.info("Successfully created dimension: {}", key.location());
             return true;
@@ -313,8 +302,7 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
 
             synchronized (this.levels) {
                 levels.remove(key, level);
-                this.maidspell$cachedOverworld = levels.get(Level.OVERWORLD);
-                this.maidspell$offThreadLevelsView = Map.copyOf(levels);
+                maidspell$refreshLevelsSnapshot();
             }
 
             try {
@@ -323,7 +311,7 @@ public abstract class MinecraftServerMixin extends ReentrantBlockableEventLoop<R
                 MaidSpellMod.LOGGER.error("Failed to close level resources for dimension: {}", key.location(), e);
             }
 
-            maidspell$markWorldsDirty(server);
+            server.markWorldsDirty();
             MaidSpellMod.LOGGER.info("Successfully unloaded and closed dimension: {}", key.location());
         } catch (Exception e) {
             MaidSpellMod.LOGGER.error("Failed to remove dimension: {}", key.location(), e);
