@@ -76,6 +76,8 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
 
     @Nullable
     private Pair<BlockPos, Holder<Structure>> bestResult = null;
+    @Nullable
+    private StructureStart bestStart = null;
     private double bestDistanceSq = Double.MAX_VALUE;
     private int lastLoggedRing = -1;
 
@@ -107,6 +109,10 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
      */
     public CompletableFuture<BlockPos> getResultFuture() {
         return resultFuture;
+    }
+
+    public UUID getPlayerUUID() {
+        return playerUUID;
     }
 
     /**
@@ -265,13 +271,6 @@ public class StructureSearchWorker implements WorldWorkerManager.IWorker {
          * 昂贵：触发了区块生成（getChunk）
          */
         EXPENSIVE
-    }
-
-    @Nullable
-    private StructureStart bestStart = null;
-
-    public UUID getPlayerUUID() {
-        return playerUUID;
     }
 
     /**

@@ -341,7 +341,7 @@ public final class StarfallGardenRetrofit {
                         new BoundingBox(pos.getMinBlockX(), overworld.getMinBuildHeight(), pos.getMinBlockZ(),
                                 pos.getMaxBlockX(), overworld.getMaxBuildHeight(), pos.getMaxBlockZ()),
                         pos);
-                // 区块此时已是完整区块，提前写引用不会让它再走一遍结构放置；省得末帧把全部区块重新读回来。
+                // 区块此时已是完整区块，提前写引用不会让它再走一遍结构放置；引用随帧写入，登记阶段只需取锚点区块。
                 chunk.addReferenceForStructure(task.garden(), task.candidate().toLong());
             }
         } catch (RuntimeException e) {
