@@ -221,7 +221,7 @@ public abstract class ISpellBookProvider<T extends IMaidSpellData, S> {
      * 剩余冷却 tick，不在冷却中为 0；不为女仆创建数据
      */
     public int getSpellCooldownRemaining(EntityMaid maid, String spellId) {
-        T data = getExistingData(maid.getUUID());
+        T data = getExistingData(maid);
         return data == null ? 0 : Math.max(0, data.getSpellCooldown(spellId));
     }
 
