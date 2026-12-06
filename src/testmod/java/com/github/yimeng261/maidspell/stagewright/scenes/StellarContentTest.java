@@ -302,8 +302,8 @@ class StellarContentTest {
         });
     }
 
-    /** 玩家右键：耗 8 点耐久、获得 35 秒虚空漫步并进入 30 秒冷却，期间虚空伤害减免 95%；耐久见底时碎掉；不可修复。 */
-    @DisplayName("星锚珍珠玩家右键：耗 8 点耐久、获得虚空漫步并进入冷却，期间虚空伤害减免 95%，耐久见底时碎掉且不可修复")
+    /** 玩家右键：耗 8 点耐久、获得 35 秒虚空漫步并进入 30 秒冷却，期间虚空伤害减免 95%；虚空漫步仍在时冷却结束可再次使用；耐久见底时碎掉；不可修复。 */
+    @DisplayName("星锚珍珠玩家右键：耗 8 点耐久、获得虚空漫步并进入冷却，期间虚空伤害减免 95%，虚空漫步仍在时冷却结束可再次使用，耐久见底时碎掉且不可修复")
     @Test
     void playerUse(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter).fastForward();
@@ -326,7 +326,8 @@ class StellarContentTest {
             ctx.check(pearl.getDamageValue()).as("冷却中重复使用不消耗耐久").isEqualTo(damage);
             player.getCooldowns().removeCooldown(pearl.getItem());
             pearl.getItem().use(ctx.level(), player, InteractionHand.MAIN_HAND);
-            ctx.check(pearl.getDamageValue()).as("虚空漫步仍在时重复使用不消耗耐久").isEqualTo(damage);
+            ctx.check(pearl.getDamageValue()).as("虚空漫步仍在时再次使用的耐久损耗").isEqualTo(damage + 8);
+            ctx.check(player.getCooldowns().isOnCooldown(pearl.getItem())).as("虚空漫步仍在时再次使用后进入冷却").isTrue();
             player.removeEffect(MaidSpellEffects.VOID_WALK);
             player.getCooldowns().removeCooldown(pearl.getItem());
             pearl.setDamageValue(pearl.getMaxDamage() - 4);
