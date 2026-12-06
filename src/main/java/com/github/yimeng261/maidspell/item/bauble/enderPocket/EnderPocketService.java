@@ -51,7 +51,10 @@ public class EnderPocketService {
     /** 远程会话期间开着这只女仆的界面时，即使没有操作也每秒把她的同步数据推给客户端代理一次 */
     private static final int REMOTE_DATA_SYNC_INTERVAL_TICKS = 20;
     private static final long SESSION_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(10);
-    /** 界面关闭后会话再保留的时间，供车万女仆切换标签页时重开界面 */
+    /**
+     * 界面关闭后会话再保留的时间：切换标签页时新界面要到下一 tick 的有效性检查才续期，
+     * 客户端关闭界面后很快又重开时也能沿用原会话
+     */
     private static final long CLOSE_GRACE_NANOS = TimeUnit.SECONDS.toNanos(3);
     /** 同维度且在此距离平方以内时，界面不需要远程会话也有效 */
     public static final double LOCAL_INTERACTION_DISTANCE_SQR = 64.0D;

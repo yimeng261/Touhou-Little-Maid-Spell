@@ -25,8 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import javax.annotation.Nullable;
 
 /**
- * Mixin用于移除女仆容器的距离检查限制
- * 允许玩家在任意距离打开女仆背包
+ * 装备末影腰包的女仆，容器有效性改由 {@link EnderPocketService#isGuiStillValid} 判定：
+ * 同维度 8 格以内，或者有玩家自己已激活的远程会话
  */
 @Mixin(value = AbstractMaidContainer.class, remap = false)
 public class AbstractMaidContainerMixin {
