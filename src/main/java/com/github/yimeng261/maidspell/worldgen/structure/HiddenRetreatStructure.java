@@ -416,7 +416,7 @@ public class HiddenRetreatStructure extends Structure {
      * <p>
      * depth 在地表处 ≈ 0，地上 &lt; 0，地下 &gt; 0。
      * 通过二分法在 [minY, maxY] 范围内找到 depth ≈ 0 的 Y 值。
-     * 精度为 ±1 格（二分法收敛到范围宽度 ≤ 2）。
+     * 区间宽度收敛到 ≤ 2 后返回上界，结果只会偏高：最多比 depth 首次 ≤ 0 的高度高 1 格。
      */
     private static int estimateSurfaceHeight(DensityFunction depthFn, int x, int z, GenerationContext context) {
         int minY = context.heightAccessor().getMinBuildHeight();
