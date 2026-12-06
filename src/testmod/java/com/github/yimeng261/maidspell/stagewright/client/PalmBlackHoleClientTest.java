@@ -5,6 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.geckolib3.geo.render.built.GeoBo
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.geo.render.built.GeoModel;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.animation.PalmBlackHoleReleasePose;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.animation.PalmBlackHoleRippleAlignment;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmBlackHoleLocatorPose;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmBlackHoleTimeline;
 import com.github.yimeng261.maidspell.stagewright.support.Stage;
 import com.github.yimeng261.maidspell.stagewright.support.Mismatches;
@@ -55,29 +56,29 @@ class PalmBlackHoleClientTest {
         ClientSide.verify(Stage.sky(game, plot, reporter), "client.palmBlackHole.release.detachedPoseMatchesLocator", PalmBlackHoleClientTest::detachedPose);
     }
 
-    /** 镜头在脱手后才回来时，蓄力早期的旧姿态不算数。 */
-    @DisplayName("镜头在脱手后才回来时，蓄力早期的旧姿态不算数")
+    /** 镜头在脱手后才回来时，蓄力早期的旧姿态不算数；脱手前缩放过小或过冲的姿态也不算数。 */
+    @DisplayName("蓄力早期的旧姿态和脱手前缩放过小或过冲的姿态都不算接近脱手")
     @Test
     void staleBuildupPoseRejected(Game game, Plot plot, TestReporter reporter) {
         ClientSide.verify(Stage.sky(game, plot, reporter), "client.palmBlackHole.release.staleBuildupPoseRejected", PalmBlackHoleClientTest::staleBuildup);
     }
 
-    /** 开场阶段涟漪留在设计高度。 */
-    @DisplayName("开场阶段涟漪留在设计高度")
+    /** 涟漪动画开始（第 40 刻）之前涟漪留在设计高度。 */
+    @DisplayName("涟漪动画开始前涟漪留在设计高度")
     @Test
     void openingKeepsAuthoredHeight(Game game, Plot plot, TestReporter reporter) {
         ClientSide.verify(Stage.sky(game, plot, reporter), "client.palmBlackHole.ripple.openingKeepsAuthoredHeight", PalmBlackHoleClientTest::rippleOpening);
     }
 
-    /** 施法中段按手部实际变换对齐高度，只改高度，涟漪自己的缩放、旋转和水平位置不动。 */
-    @DisplayName("施法中段涟漪按手部实际变换对齐高度，缩放、旋转和水平位置不动")
+    /** 施法中段按手部实际变换对齐三个轴的位置，涟漪自己的缩放和旋转不动。 */
+    @DisplayName("施法中段涟漪按手部实际变换对齐三个轴的位置，缩放和旋转不动")
     @Test
     void midCastFollowsHand(Game game, Plot plot, TestReporter reporter) {
         ClientSide.verify(Stage.sky(game, plot, reporter), "client.palmBlackHole.ripple.midCastFollowsHand", PalmBlackHoleClientTest::rippleFollowsHand);
     }
 
-    /** 过渡期逐渐靠拢；黑洞脱手后不再覆盖涟漪位置。 */
-    @DisplayName("涟漪在过渡期逐渐靠拢手部，黑洞脱手后不再覆盖涟漪位置")
+    /** 过渡期逐渐靠拢；脱手后的收尾段仍跟手，放下手（第 310 刻）后不再覆盖涟漪位置。 */
+    @DisplayName("涟漪在过渡期逐渐靠拢手部，收尾段仍跟手，放下手后不再覆盖涟漪位置")
     @Test
     void transitionGradualAndSkipsDetached(Game game, Plot plot, TestReporter reporter) {
         ClientSide.verify(Stage.sky(game, plot, reporter), "client.palmBlackHole.ripple.transitionGradualAndSkipsDetached", PalmBlackHoleClientTest::rippleTransition);
@@ -149,10 +150,15 @@ class PalmBlackHoleClientTest {
     }
 
     private static void staleBuildup(Mismatches m) {
+        float expected = PalmBlackHoleLocatorPose.expectedTopWorldScale();
         m.equal("第 120 刻的姿态接近脱手", false,
-                new PalmBlackHoleReleasePose(120, new Vector3d(), new Matrix4f().scale(0.1F)).isNearRelease());
-        m.equal("第 259.5 刻的姿态接近脱手", true,
-                new PalmBlackHoleReleasePose(259.5F, new Vector3d(), new Matrix4f().scale(2)).isNearRelease());
+                new PalmBlackHoleReleasePose(120, new Vector3d(), new Matrix4f().scale(0.1F)).isNearRelease(expected));
+        m.equal("第 259.5 刻设计缩放的姿态接近脱手", true,
+                new PalmBlackHoleReleasePose(259.5F, new Vector3d(), new Matrix4f().scale(expected)).isNearRelease(expected));
+        m.equal("第 259.5 刻缩放过小的姿态接近脱手", false,
+                new PalmBlackHoleReleasePose(259.5F, new Vector3d(), new Matrix4f().scale(0.5F)).isNearRelease(expected));
+        m.equal("第 259.5 刻缩放过冲的姿态接近脱手", false,
+                new PalmBlackHoleReleasePose(259.5F, new Vector3d(), new Matrix4f().scale(expected * 1.5F)).isNearRelease(expected));
     }
 
     // ---- 涟漪对齐 ----
@@ -172,7 +178,7 @@ class PalmBlackHoleClientTest {
         AnimatedGeoModel model = rippleModel();
         model.bones().get("heobo-z").setPositionY(21.39F);
         model.bones().get("heobo-z2").setPositionY(23.39F);
-        PalmBlackHoleRippleAlignment.align(model, 100);
+        PalmBlackHoleRippleAlignment.align(model, 39.9F);
         m.equal("heobo-z 高度", 21.39F, model.bones().get("heobo-z").getPositionY());
         m.equal("heobo-z2 高度", 23.39F, model.bones().get("heobo-z2").getPositionY());
     }
@@ -182,7 +188,9 @@ class PalmBlackHoleClientTest {
             AnimatedGeoModel model = rippleModel();
             var hand = model.bones().get("LeftHand");
             hand.setRotationZ((float) Math.PI / 2);
+            hand.setPositionX(-16);
             hand.setPositionY(height * 16);
+            hand.setPositionZ(32);
             // 父骨骼手转过 90° 后，定位点的本地 X 位移变成竖直方向
             model.bones().get("Blackhole").setPositionX(-32);
             for (String name : RIPPLES) {
@@ -198,13 +206,14 @@ class PalmBlackHoleClientTest {
             for (String name : RIPPLES) {
                 var ripple = model.bones().get(name);
                 String label = "手高 " + height + " " + name;
+                // 车万女仆对骨骼 X 的平移取 -positionX，Y 和 Z 取 +position
+                m.close(label + " 对齐 X", 1, (-ripple.getPositionX() + ripple.getPivotX()) / 16, 1.0E-5F);
                 m.close(label + " 对齐高度", height + 2, (ripple.getPositionY() + ripple.getPivotY()) / 16, 1.0E-5F);
+                m.close(label + " 对齐 Z", 2, (ripple.getPositionZ() + ripple.getPivotZ()) / 16, 1.0E-5F);
                 m.equal(label + " scaleX", 7.0F, ripple.getScaleX());
                 m.equal(label + " scaleY", 6.0F, ripple.getScaleY());
                 m.equal(label + " scaleZ", 0.5F, ripple.getScaleZ());
                 m.equal(label + " rotationY", 1.2F, ripple.getRotationY());
-                m.equal(label + " positionX", 4.0F, ripple.getPositionX());
-                m.equal(label + " positionZ", 5.0F, ripple.getPositionZ());
             }
         }
     }
@@ -213,11 +222,14 @@ class PalmBlackHoleClientTest {
         AnimatedGeoModel model = rippleModel();
         model.bones().get("LeftHand").setPositionY(160);
         model.bones().get("heobo-z").setPositionY(0);
-        PalmBlackHoleRippleAlignment.align(model, 110);
-        m.close("第 110 刻的高度（格）", 5, model.bones().get("heobo-z").getPositionY() / 16, 1.0E-5F);
+        PalmBlackHoleRippleAlignment.align(model, 47.5F);
+        m.close("第 47.5 刻的高度（格）", 5, model.bones().get("heobo-z").getPositionY() / 16, 1.0E-5F);
         model.bones().get("heobo-z").setPositionY(12);
-        PalmBlackHoleRippleAlignment.align(model, 260);
-        m.equal("第 260 刻的高度", 12.0F, model.bones().get("heobo-z").getPositionY());
+        PalmBlackHoleRippleAlignment.align(model, 275);
+        m.close("第 275 刻的高度（格）", 10, model.bones().get("heobo-z").getPositionY() / 16, 1.0E-5F);
+        model.bones().get("heobo-z").setPositionY(12);
+        PalmBlackHoleRippleAlignment.align(model, 310);
+        m.equal("第 310 刻的高度", 12.0F, model.bones().get("heobo-z").getPositionY());
     }
 
     // ---- 资源 ----
