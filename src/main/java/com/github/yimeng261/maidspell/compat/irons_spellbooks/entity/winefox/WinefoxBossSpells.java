@@ -1,15 +1,11 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
-<<<<<<< HEAD
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
-=======
-import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.MaidSpellMod;
->>>>>>> f332ffd0 (fix(winefox): harden runtime ByteBuddy agent attach and isolate mimicked spell casts)
+import com.github.yimeng261.maidspell.compat.IronsSpellBlacklist;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
-import com.github.yimeng261.maidspell.utils.IdMatcher;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
@@ -38,9 +34,6 @@ public final class WinefoxBossSpells {
             "irons_spellbooks:angel_wings",
             "irons_spellbooks:summon_horse"
     );
-    /** 按配置列表实例缓存，重载配置时列表整个换掉即失效；避免每次过滤都重编正则、重复记无效正则的警告 */
-    private static List<String> cachedBlacklistSource;
-    private static IdMatcher cachedBlacklist = IdMatcher.empty();
 
     private WinefoxBossSpells() {
     }
@@ -97,16 +90,7 @@ public final class WinefoxBossSpells {
         if (spellId.isEmpty() || MIMIC_UNSAFE_SPELLS.contains(spellId)) {
             return false;
         }
-        return !spellBlacklist().matches(spellId);
-    }
-
-    private static synchronized IdMatcher spellBlacklist() {
-        List<String> source = Config.ironsSpellBlacklist;
-        if (source != cachedBlacklistSource) {
-            cachedBlacklist = IdMatcher.from(source);
-            cachedBlacklistSource = source;
-        }
-        return cachedBlacklist;
+        return !IronsSpellBlacklist.matcher().matches(spellId);
     }
 
     /**

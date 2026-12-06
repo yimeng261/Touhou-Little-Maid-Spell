@@ -4,6 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.inventory.handler.BaubleItemHandler;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
+import com.github.yimeng261.maidspell.compat.IronsSpellBlacklist;
 import com.github.yimeng261.maidspell.compat.curios.CuriosCompat;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.MobRecasts;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
@@ -51,17 +52,9 @@ import java.util.List;
 public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellData, SpellSlot> {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAID_RECAST_INTERVAL_TICKS = 10;
-    /** 按配置列表实例缓存的黑名单匹配器；重载配置时列表会整个换掉，据此失效 */
-    private static List<String> cachedBlacklistSource;
-    private static IdMatcher cachedBlacklist = IdMatcher.empty();
-
-    private static synchronized IdMatcher spellBlacklist() {
-        List<String> source = Config.ironsSpellBlacklist;
-        if (source != cachedBlacklistSource) {
-            cachedBlacklist = IdMatcher.from(source);
-            cachedBlacklistSource = source;
-        }
-        return cachedBlacklist;
+    /** 女仆施法和万法酒狐模仿法术共用，配置每变一次只重编一次正则、只记一次无效正则的警告 */
+    public static IdMatcher spellBlacklist() {
+        return IronsSpellBlacklist.matcher();
     }
 
     /**
