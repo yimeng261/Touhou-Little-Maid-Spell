@@ -192,6 +192,7 @@ public final class WinefoxNonLethalGuard {
             || !WinefoxChallengeProgress.hasAnyActiveChallenge(serverLevel.getServer())) {
             return null;
         }
+        // 正赛参与者只有挑战者本人和他的女仆，召唤物等其他受击者扫描也找不到酒狐。
         UUID challengerId = resolveChallengerPlayerId(victim);
         if (!WinefoxChallengeProgress.hasActiveChallenge(serverLevel.getServer(), challengerId)) {
             return null;
@@ -207,13 +208,6 @@ public final class WinefoxNonLethalGuard {
             return player.getUUID();
         }
         if (victim instanceof EntityMaid maid) {
-            return maid.getOwnerUUID();
-        }
-        Entity responsible = MaidSpellAllyResolver.resolveResponsibleEntity(victim).orElse(null);
-        if (responsible instanceof Player player) {
-            return player.getUUID();
-        }
-        if (responsible instanceof EntityMaid maid) {
             return maid.getOwnerUUID();
         }
         return null;

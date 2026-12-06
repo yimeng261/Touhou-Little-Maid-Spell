@@ -246,11 +246,11 @@ public class SpellCombatMeleeTask implements IRangedAttackTask {
 
     @Override
     public boolean canSee(EntityMaid maid, @NotNull LivingEntity target) {
-        if (!isValidSpellCombatTarget(maid, target)) {
-            return false;
-        }
+        // 先比距离：射程外的目标不必跑压制区查询、友军解析和外部过滤器。
         double maxRange = SPELL_RANGE * 1.2D;
-        return maid.distanceToSqr(target) <= maxRange * maxRange && maid.hasLineOfSight(target);
+        return maid.distanceToSqr(target) <= maxRange * maxRange
+            && isValidSpellCombatTarget(maid, target)
+            && maid.hasLineOfSight(target);
     }
 
     @Override
