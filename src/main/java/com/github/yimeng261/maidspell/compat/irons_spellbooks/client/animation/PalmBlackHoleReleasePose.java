@@ -20,10 +20,6 @@ public final class PalmBlackHoleReleasePose {
         this.scale = transform.getScale(new Vector3f());
     }
 
-    public boolean isNearRelease() {
-        return isNearRelease(1.4F);
-    }
-
     public boolean isNearRelease(float expectedScale) {
         // 蓄力期间视线移开或动画滞后时，切换到脱离渲染器不能冻结一个过小或过冲（14.83 秒处）的姿态。
         return age >= PalmBlackHoleTimeline.TOP_TICK - 2 && age < PalmBlackHoleTimeline.TOP_TICK
