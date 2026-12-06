@@ -5161,8 +5161,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             + " staleClears=" + this.staleCastClears
             + " reward=" + this.maidspell$rewardState() + " unattributed=" + this.unattributedDamage
             + " home=" + (this.homePos == null ? "unset" : this.homePos.toShortString())
-            // 驯服那几项也报出来：胜利进度是攒在实体上的暗账，出了"为什么点她没反应"的疑问时，
-            // 这一行是唯一能一眼看出是场次不够、还是誓约早就成了的地方。
+            // 驯服那几项只是实体上尚未迁移的旧版胜利计数、缔约标志与当前仪式阶段；
+            // 玩家实际的胜利进度与缔约状态按玩家记在 WinefoxChallengeProgress，不在这一行里。
             + " wins=" + this.playerWinCount + "/" + WinefoxVowProgress.REQUIRED_WINS
             + " soloWin=" + this.soloWinAfterRequiredWins
             + " vow=" + this.vowStage + (this.legacyVowSealed ? "(legacySealed)" : "")
