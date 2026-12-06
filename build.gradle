@@ -228,6 +228,8 @@ tasks.named('test', Test) {
             { sourceSets.testmod.output.classesDirs })
     inputs.files(samples).withPropertyName('coremodSamples')
     jvmArgumentProviders.add({ ["-Dmaidspell.coremodSamples=${samples.asPath}".toString()] } as CommandLineArgumentProvider)
+    // 工作目录在构建目录下，读源码树里的资源要靠这个绝对路径
+    systemProperty 'maidspell.projectDir', projectDir.absolutePath
 }
 
 // 妖怪们的归家 1.21 非官方移植版：编译依赖它本身；弹幕与符卡在它内嵌的 danmaku_api 里，这些内嵌库没有公开 maven，从移植版 jar 里解出来一并编译。
