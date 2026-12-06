@@ -490,11 +490,11 @@ public class MaidSpellEventHandler {
         }
     }
 
-    /**
-     * 阻止由女仆 Psi 假玩家或 Psi 法术实体造成的玩家伤害
-     */
     private static final boolean PSI_LOADED = ModList.get().isLoaded("psi");
 
+    /**
+     * 阻止女仆 Psi 假玩家、女仆施放的 Psi 法术实体，以及女仆同步施法期间对玩家造成的伤害
+     */
     private static boolean shouldBlockMaidPsiPlayerDamage(LivingEntity target, DamageSource source) {
         if (!PSI_LOADED || !(target instanceof Player)) {
             return false;

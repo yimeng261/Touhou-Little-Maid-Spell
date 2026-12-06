@@ -287,7 +287,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
             int cost = ItemCAD.getRealCost(cad, bullet, context.cspell.metadata.getStat(EnumSpellStat.COST));
             int cooldownTicks = calculateCooldownFromCost(cost);
 
-            // Use the bullet acceptor so projectile/circle/mine bullets keep their native Psi behavior.
+            // 经由弹体接收器施法，让投射、法阵、地雷等弹体保持 Psi 原生行为。
             ArrayList<Entity> spellEntities;
             Integer previousDepth = CASTING_DEPTH.get();
             CASTING_DEPTH.set(previousDepth == null ? 1 : previousDepth + 1);
