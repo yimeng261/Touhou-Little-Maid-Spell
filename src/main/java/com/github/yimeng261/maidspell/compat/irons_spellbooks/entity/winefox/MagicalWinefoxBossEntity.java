@@ -3294,7 +3294,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                     return false;
                 }
                 if (className.startsWith("net.minecraft.")
-                    || className.startsWith("net.minecraftforge.")
+                    || className.startsWith("net.neoforged.")
                     || className.startsWith("java.")
                     || className.startsWith("jdk.")
                     || className.startsWith("com.github.yimeng261.maidspell.")
