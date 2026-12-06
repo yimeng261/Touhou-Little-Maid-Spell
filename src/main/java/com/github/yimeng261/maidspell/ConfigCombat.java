@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.List;
 
 /** 战斗相关的通用配置，存放在 combat.toml。 */
 final class ConfigCombat {
@@ -40,11 +41,11 @@ final class ConfigCombat {
             .comment("远程任务攻击间隔 (默认: 5 tick，即 0.25 秒)",
                     "Minimum ticks between two attacks in a far task (default 5 ticks = 0.25 seconds).")
             .defineInRange("farAttackInterval", 5, 1, 100);
-    private static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> IRONS_SPELL_BLACKLIST = BUILDER
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> IRONS_SPELL_BLACKLIST = BUILDER
             .comment("女仆不施放列表中的法术；可填完整 id 或 regex: 前缀的正则",
                     "Maids will not cast listed spells. Use full ids or regex: patterns.")
-            .defineListAllowEmpty(java.util.List.of("spellBlacklist"),
-                    () -> java.util.List.of("irons_spellbooks:spectral_hammer"),
+            .defineListAllowEmpty(List.of("spellBlacklist"),
+                    () -> List.of("irons_spellbooks:spectral_hammer"),
                     obj -> obj instanceof String);
     private static final ModConfigSpec.BooleanValue POWERFUL_FRIENDLY_FIRE_PROTECTION = BUILDER
             .comment("强力防友伤：阻止绕过普通伤害事件的友方伤害，包括强制写入生命值 (默认: 关闭)",
@@ -68,7 +69,7 @@ final class ConfigCombat {
         Config.farRange = FAR_RANGE.get();
         Config.meleeAttackInterval = MELEE_ATTACK_INTERVAL.get();
         Config.farAttackInterval = FAR_ATTACK_INTERVAL.get();
-        Config.ironsSpellBlacklist = java.util.List.copyOf(IRONS_SPELL_BLACKLIST.get());
+        Config.ironsSpellBlacklist = List.copyOf(IRONS_SPELL_BLACKLIST.get());
         Config.powerfulFriendlyFireProtection = POWERFUL_FRIENDLY_FIRE_PROTECTION.get();
     }
 }

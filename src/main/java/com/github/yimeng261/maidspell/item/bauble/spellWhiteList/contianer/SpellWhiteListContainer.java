@@ -90,7 +90,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
             return;
         }
 
-        // 禁止与蓝色音符物品本身的交互，防止刷物品bug（按玩家背包真实槽位索引匹配）
+        // 禁止与法术白名单物品本身的交互，防止刷物品bug（按玩家背包真实槽位索引匹配）
         if (isLockedWhiteListSlot(slotId)) {
             return;
         }
