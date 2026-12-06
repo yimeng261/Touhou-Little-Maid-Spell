@@ -43,6 +43,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String EXPLORERS_COMPASS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.explorerscompass.";
     private static final String FTB_QUESTS_MOD_ID = "ftbquests";
     private static final String FTB_QUESTS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ftbquests.";
+    private static final String OMNIRA_MOD_ID = "omnira";
+    private static final String OMNIRA_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.omnira.";
     private static final String TRAVELER_TITLES_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.travelerstitles.";
     private static final String TRAVELER_TITLES_MOD_ID = "travelerstitles";
     private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
@@ -60,6 +62,7 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private boolean isExplorersCompassLoaded = false;
     private boolean isFtbQuestsLoaded = false;
     private boolean isTravelerTitlesLoaded = false;
+    private boolean isOmniraLoaded = false;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -82,6 +85,7 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         isExplorersCompassLoaded = LoadingModList.get().getModFileById(EXPLORERS_COMPASS_MOD_ID) != null;
         isFtbQuestsLoaded = LoadingModList.get().getModFileById(FTB_QUESTS_MOD_ID) != null;
         isTravelerTitlesLoaded = LoadingModList.get().getModFileById(TRAVELER_TITLES_MOD_ID) != null;
+        isOmniraLoaded = LoadingModList.get().getModFileById(OMNIRA_MOD_ID) != null;
     }
 
     @Override
@@ -128,6 +132,9 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.startsWith(TRAVELER_TITLES_MIXIN_PACKAGE)) {
             return isTravelerTitlesLoaded;
+        }
+        if (mixinClassName.startsWith(OMNIRA_MIXIN_PACKAGE)) {
+            return isOmniraLoaded;
         }
 
         // 其他 Mixin 正常加载

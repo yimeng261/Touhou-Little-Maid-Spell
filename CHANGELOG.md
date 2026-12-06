@@ -1,5 +1,19 @@
 # Changelog / 变更日志
 
+## 1.9.5-neoforge
+
+### 新增功能 / New Features
+
+- 新增万象（Omnira）兼容：女仆背包里同时放有万象法杖和装了水晶的晶格时，会在战斗中按法杖的连发数依次施放晶格里的水晶，不消耗法力，冷却按法杖属性计算。指定目标法术的选取距离放宽到能覆盖远程战斗任务的站位。支持指定与瞄准目标的弹射、爆发和直接施放，以及以自身为目标的护盾、环绕、爆发和不含伤害的直接施放；时间、空间、万象复合微核与混沌理论暂不支持，会被跳过。女仆的万象法术不会命中或推开主人与友军，不含伤害的法术仍对友军生效，改动方块的功能类效果不生效 /
+  Added Omnira compatibility: when a maid carries both an Omnira staff and a crystal grid holding crystals, she casts
+  the grid's crystals in turn during combat, as many per cast as the staff fires, without spending mana and with
+  cooldowns taken from the staff. Chosen-target spells reach as far as the ranged combat task keeps her. Projectile, burst and direct casts at a chosen or aimed target are supported, as
+  are self-targeted barriers, orbits, bursts and harmless direct casts; time, space and omni composite microcores and
+  Chaos Theory are not supported yet and are skipped. A maid's Omnira spells never hit or push back her owner or
+  allies, harmless spells still affect allies, and utility effects that change blocks do not apply
+
+---
+
 ## 1.9.4-neoforge
 
 ### 新增功能 / New Features

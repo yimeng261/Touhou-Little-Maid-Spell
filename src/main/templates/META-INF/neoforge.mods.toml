@@ -151,6 +151,13 @@ license = "${mod_license}"
     side = "BOTH"
 
 [[dependencies."${mod_id}"]]
+    modId = "omnira"
+    type = "optional"
+    versionRange = "[1.1.4,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies."${mod_id}"]]
     modId = "enigmaticaddons"
     type = "optional"
     versionRange = "[0,)"

@@ -100,6 +100,8 @@
     "iss.accessor.MagicDataAccessor",
     "iss.accessor.PlayerRecastsAccessor",
     "legendary.SmallAnnihilationBombEntityMixin",
+    "omnira.SpellCastingMixin",
+    "omnira.SpellEntityMixin",
     "psi.PieceSelectorNearbyMixin",
     "psi.PieceTrickAddMotionMixin",
     "tlm.AbstractMaidContainerMixin",

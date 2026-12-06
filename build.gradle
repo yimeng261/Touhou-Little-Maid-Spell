@@ -327,6 +327,8 @@ dependencies {
     implementation("maven.modrinth:kotlin-for-forge:${kotlinforforge_version}")
     // SlashBlade Resharped
     implementation("maven.modrinth:slashblade-resharped:${slashblade_version}")
+    // 万象（Omnira）：只在 CurseForge 发布
+    implementation("curse.maven:omnira-1776727:${omnira_curse_version}")
     // 妖怪们的归家非官方移植版：编译时依赖它及其内嵌库
     yhPort("maven.modrinth:youkaishomecoming-unofficial-port:${yh_port_version}")
     compileOnly fileTree(layout.buildDirectory.dir('yh-port-libs')) { include '*.jar' }.builtBy(extractYhPortLibs)
