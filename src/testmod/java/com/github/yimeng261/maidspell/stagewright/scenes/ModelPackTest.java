@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 
 /**
  * 车万女仆模型包：不再内置旧的 geckolib 兼容包，启动时删掉旧版装到游戏目录的残留，
- * 星之魔女酒狐模型包按配置解压并被车万女仆读到。
+ * 星之魔女酒狐模型包按配置解压并被车万女仆读到，解压新版时删掉同名旧版本的包。
  */
 @DisplayName("车万女仆模型包：旧包清理与星之魔女酒狐包安装")
 @Scene("tlms")
@@ -78,8 +78,8 @@ class ModelPackTest {
         });
     }
 
-    /** 首次启动后解压出的星之魔女酒狐包文件齐全，车万女仆服务端读到了这个模型和 1.5.3 自带的两个酒狐模型。 */
-    @DisplayName("首次启动后星之魔女酒狐包文件齐全，车万女仆服务端读到其模型和两个自带酒狐模型")
+    /** 首次启动后解压出的星之魔女酒狐包文件齐全，车万女仆服务端读到了包里的两个模型和 1.5.3 自带的两个酒狐模型。 */
+    @DisplayName("首次启动后星之魔女酒狐包文件齐全，车万女仆服务端读到星之魔女酒狐、小星狐和两个自带酒狐模型")
     @Test
     void starWitchPackInstalled(Game game, Plot plot, TestReporter reporter) {
         Stage ctx = Stage.sky(game, plot, reporter);
@@ -87,9 +87,34 @@ class ModelPackTest {
             List<String> files = Reflect.field(null, TouhouLittleMaidModelPackInstaller.class, "PACK_FILES");
             List<String> missing = files.stream().filter(file -> !Files.isRegularFile(STAR_WITCH.resolve(file))).toList();
             ctx.check(missing).as(STAR_WITCH + " 缺少的文件").isEmpty();
-            for (String model : List.of("touhou_little_maid_spell:stellar_witch", "geckolib:winefox_elf", "geckolib:winefox_saint")) {
+            for (String model : List.of("touhou_little_maid_spell:stellar_witch", "touhou_little_maid_spell:little_star_fox",
+                    "geckolib:winefox_elf", "geckolib:winefox_saint")) {
                 ctx.check(ServerCustomPackLoader.SERVER_MAID_MODELS.containsInfo(model)).as("服务端模型表含 " + model).isTrue();
             }
+        });
+    }
+
+    /** 在临时游戏目录里放一个旧版星之魔女酒狐包和一个同级的其他包，解压新版后只删旧版。 */
+    @DisplayName("解压新版星之魔女酒狐包时删掉旧版 1.0.0 包，同级的其他包保留")
+    @Test
+    void installRemovesObsoleteVersion(Game game, Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.sky(game, plot, reporter);
+        ctx.run(() -> {
+            Path gameDir = FMLPaths.GAMEDIR.get().resolve("tlms_test_install_game_dir");
+            ctx.cleanup(() -> delete(gameDir));
+            Path obsolete = gameDir.resolve("tlm_custom_pack/star_witch_winefox-1.0.0");
+            Path sibling = gameDir.resolve("tlm_custom_pack/user_custom_pack");
+            write(obsolete.resolve("assets/touhou_little_maid_spell/maid_model.json"), "{}");
+            write(obsolete.resolve("pack.mcmeta"), "{}");
+            write(sibling.resolve("pack.mcmeta"), "{}");
+            Path installed = Reflect.call(null, TouhouLittleMaidModelPackInstaller.class, "installTo",
+                    new Class<?>[]{Path.class}, gameDir);
+            List<String> files = Reflect.field(null, TouhouLittleMaidModelPackInstaller.class, "PACK_FILES");
+            List<String> missing = files.stream().filter(file -> !Files.isRegularFile(installed.resolve(file))).toList();
+            ctx.check(installed.getFileName().toString()).as("解压目录名").isEqualTo(TouhouLittleMaidModelPackInstaller.PACK_NAME);
+            ctx.check(missing).as(installed + " 缺少的文件").isEmpty();
+            ctx.check(Files.exists(obsolete)).as("解压新版后旧版 1.0.0 包仍在").isFalse();
+            ctx.check(Files.exists(sibling.resolve("pack.mcmeta"))).as("同级的其他包仍在").isTrue();
         });
     }
 
