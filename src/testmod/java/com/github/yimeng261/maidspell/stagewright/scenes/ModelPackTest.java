@@ -84,9 +84,7 @@ class ModelPackTest {
     void starWitchPackInstalled(Game game, Plot plot, TestReporter reporter) {
         Stage ctx = Stage.sky(game, plot, reporter);
         ctx.run(() -> {
-            List<String> files = Reflect.field(null, TouhouLittleMaidModelPackInstaller.class, "PACK_FILES");
-            List<String> missing = files.stream().filter(file -> !Files.isRegularFile(STAR_WITCH.resolve(file))).toList();
-            ctx.check(missing).as(STAR_WITCH + " 缺少的文件").isEmpty();
+            ctx.check(missingFiles(STAR_WITCH)).as(STAR_WITCH + " 缺少的文件").isEmpty();
             for (String model : List.of("touhou_little_maid_spell:stellar_witch", "touhou_little_maid_spell:little_star_fox",
                     "geckolib:winefox_elf", "geckolib:winefox_saint")) {
                 ctx.check(ServerCustomPackLoader.SERVER_MAID_MODELS.containsInfo(model)).as("服务端模型表含 " + model).isTrue();
@@ -109,10 +107,8 @@ class ModelPackTest {
             write(sibling.resolve("pack.mcmeta"), "{}");
             Path installed = Reflect.call(null, TouhouLittleMaidModelPackInstaller.class, "installTo",
                     new Class<?>[]{Path.class}, gameDir);
-            List<String> files = Reflect.field(null, TouhouLittleMaidModelPackInstaller.class, "PACK_FILES");
-            List<String> missing = files.stream().filter(file -> !Files.isRegularFile(installed.resolve(file))).toList();
             ctx.check(installed.getFileName().toString()).as("解压目录名").isEqualTo(TouhouLittleMaidModelPackInstaller.PACK_NAME);
-            ctx.check(missing).as(installed + " 缺少的文件").isEmpty();
+            ctx.check(missingFiles(installed)).as(installed + " 缺少的文件").isEmpty();
             ctx.check(Files.exists(obsolete)).as("解压新版后旧版 1.0.0 包仍在").isFalse();
             ctx.check(Files.exists(sibling.resolve("pack.mcmeta"))).as("同级的其他包仍在").isTrue();
         });
@@ -136,6 +132,12 @@ class ModelPackTest {
             ctx.check(TouhouLittleMaidModelPackInstaller.installIfNeeded()).as("配置关闭时报告已解压").isFalse();
             ctx.check(Files.exists(STAR_WITCH)).as("配置关闭时解压出了 " + STAR_WITCH.getFileName()).isFalse();
         });
+    }
+
+    /** 包文件清单里在 packRoot 下不存在的文件。 */
+    private static List<String> missingFiles(Path packRoot) {
+        List<String> files = Reflect.field(null, TouhouLittleMaidModelPackInstaller.class, "PACK_FILES");
+        return files.stream().filter(file -> !Files.isRegularFile(packRoot.resolve(file))).toList();
     }
 
     private static long removedLogCount() {
