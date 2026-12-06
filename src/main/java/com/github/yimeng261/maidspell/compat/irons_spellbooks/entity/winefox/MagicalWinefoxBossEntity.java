@@ -40,7 +40,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -4064,8 +4063,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * A maid that reaches the duel floor is withdrawn in place rather than killed. The player
-     * may continue the duel, so this deliberately does not call {@link #finishCombat(boolean)}.
+     * 女仆血量降到决斗地板时原地退场而不是被击杀。玩家还能继续决斗，
+     * 所以这里故意不调用 {@link #finishCombat(boolean)}。
      */
     void retireMaidFromChallenge(EntityMaid maid) {
         if (this.level().isClientSide || maid == null || maid.level() != this.level()) {
@@ -4074,7 +4073,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (this.getTarget() == maid) {
             this.setTarget(null);
         }
-        this.clearMaidCombatState(maid);
+        clearMaidCombatState(maid);
         maid.setHealth(duelSurvivalFloor());
         maid.clearFire();
         for (MobEffectInstance effect : List.copyOf(maid.getActiveEffects())) {
@@ -4118,7 +4117,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             && (this.isBattleActive() || this.isDefeated() || this.returnHomeTicks > 0);
     }
 
-    /** Keep defeated maids fixed in place while their owner's challenge is still active. */
+    /** 主人的挑战仍在进行时，把已退场的女仆固定在原地。 */
     private void tickRetiredMaids() {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -4172,8 +4171,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * 女仆侧孤儿劝退标记自愈：若对应酒狐已回秋千、已被销毁，或连续多次低频巡检仍未处于活跃状态，
-     * 则自动解除劝退锁定并恢复原工作模式，防止女仆永久变砖。
+     * 女仆侧孤儿劝退标记自愈：对应酒狐已加载但已移除或不在挑战中（如已回到秋千）时立即恢复；
+     * 酒狐未加载时连续多次低频巡检仍找不到才恢复。恢复即解除劝退锁定并还原原工作模式，防止女仆永久变砖。
      */
     public static void healOrphanRetiredMaid(EntityMaid maid) {
         if (maid == null || !(maid.level() instanceof ServerLevel serverLevel)) {
@@ -4254,7 +4253,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     private void maintainRetiredMaid(EntityMaid maid) {
         setRetiredState(maid, true);
-        this.clearMaidCombatState(maid);
+        clearMaidCombatState(maid);
         // 万一主人趁这一场还没结束又把任务改回战斗类，这里再按一次。
         setIdleWorkMode(maid);
         maid.setHealth(duelSurvivalFloor());
@@ -4282,7 +4281,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     public static void restoreRetiredMaidState(EntityMaid maid) {
         CompoundTag persistent = maid.getPersistentData();
-        clearMaidCombatStateStatic(maid);
+        clearMaidCombatState(maid);
         setRetiredState(maid, false);
         maid.setEntityInvulnerable(persistent.getBoolean(RETIRED_MAID_INVULNERABLE_TAG));
         maid.setInvulnerable(persistent.getBoolean(RETIRED_MAID_VANILLA_INVULNERABLE_TAG));
@@ -4329,12 +4328,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
     }
 
-    /** Remove only the boss-related target memory from one maid. */
-    private void clearMaidCombatState(EntityMaid maid) {
-        clearMaidCombatStateStatic(maid);
-    }
-
-    private static void clearMaidCombatStateStatic(EntityMaid maid) {
+    /** 只清掉一名女仆与酒狐战斗相关的目标和寻路记忆。 */
+    private static void clearMaidCombatState(EntityMaid maid) {
         maid.setTarget(null);
         maid.setLastHurtByMob(null);
         maid.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
@@ -4352,7 +4347,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         for (EntityMaid maid : serverLevel.getEntitiesOfClass(EntityMaid.class,
             this.getBoundingBox().inflate(128.0D), maid -> maid.getTarget() == this
                 || maid.getLastHurtByMob() == this)) {
-            this.clearMaidCombatState(maid);
+            clearMaidCombatState(maid);
         }
     }
 
