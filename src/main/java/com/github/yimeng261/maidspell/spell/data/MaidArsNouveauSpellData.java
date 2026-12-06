@@ -80,10 +80,6 @@ public class MaidArsNouveauSpellData extends IMaidSpellData {
         return currentSpell;
     }
 
-    public void setCurrentSpell(Spell spell) {
-        setCurrentSpell(spell, ItemStack.EMPTY, -1, null);
-    }
-
     public void setCurrentSpell(Spell spell, ItemStack spellBook, int slot, String cooldownKey) {
         this.currentSpell = spell;
         this.currentSpellBook = spellBook == null ? ItemStack.EMPTY : spellBook;

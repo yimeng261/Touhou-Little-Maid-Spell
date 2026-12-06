@@ -259,8 +259,7 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
     }
 
     private boolean shouldUseSlashArt(EntityMaid maid, MaidSlashBladeData data, boolean hasSlashArt) {
-        return hasSlashArt && !data.isSpellOnCooldown(SLASH_ART_COOLDOWN_KEY) && !data.isOnCooldown()
-                && data.getAttackSequence() > 0
+        return hasSlashArt && !data.isSpellOnCooldown(SLASH_ART_COOLDOWN_KEY) && data.getAttackSequence() > 0
                 && data.getAttackSequence() % SLASH_ART_INTERVAL_TICKS == 0;
     }
 

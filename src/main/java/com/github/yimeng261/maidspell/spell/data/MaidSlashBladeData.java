@@ -32,9 +32,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     private int targetUseTime = 0;
 
-    // SA冷却
-    private int cooldown = 0;
-
     // 冲刺技能计数器 - 用于保证每3次必有一次冲刺
     private int nonDashSkillCount = 0;
 
@@ -64,10 +61,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     public int getTargetUseTime() { return targetUseTime; }
     public void setTargetUseTime(int time) { this.targetUseTime = time; }
-
-    public int getCooldown() { return cooldown; }
-    public void setCooldown(int time) { this.cooldown = time; }
-    public Boolean isOnCooldown() {return cooldown > 0;}
 
     public ResourceLocation getLastComboState() { return lastComboState; }
     public void setLastComboState(ResourceLocation lastComboState) { this.lastComboState = lastComboState; }
@@ -116,14 +109,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
     public void incrementNonDashSkillCount() { this.nonDashSkillCount++; }
     public void resetNonDashSkillCount() { this.nonDashSkillCount = 0; }
 
-
-    @Override
-    public void updateCooldowns() {
-        super.updateCooldowns();
-        if (cooldown > 0) {
-            cooldown--;
-        }
-    }
 
     @Override
     public void removeSpellBook(ItemStack spellBook){
