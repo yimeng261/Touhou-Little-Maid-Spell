@@ -131,6 +131,14 @@ public class TrueDamageUtil {
     }
 
     public static boolean setNewHealth(LivingEntity target, float newHealth, LivingEntity attacker) {
+        return setNewHealth(target, newHealth, attacker, true);
+    }
+
+    /**
+     * @param settleDeath 写到 0 血时是否在这里结算死亡；仍在 hurt() 调用栈内的调用方传 false，
+     *                    交给原版死亡判定收尾，否则死亡事件会触发两次，不死图腾也会把已死的实体拉回 1 血
+     */
+    public static boolean setNewHealth(LivingEntity target, float newHealth, LivingEntity attacker, boolean settleDeath) {
         if (canNotBeApplied(target)) {
             return false;
         }
@@ -143,12 +151,12 @@ public class TrueDamageUtil {
 
         healthGap = tryEntityDataDamage(target, newHealth);
         if (healthGap <= HEALTH_TOLERANCE) {
-            return finishHealthChange(target, newHealth, attacker);
+            return finishHealthChange(target, newHealth, attacker, settleDeath);
         }
 
         healthGap = tryNBTDamage(target, newHealth);
         if (healthGap <= HEALTH_TOLERANCE) {
-            return finishHealthChange(target, newHealth, attacker);
+            return finishHealthChange(target, newHealth, attacker, settleDeath);
         }
         return false;
     }
@@ -216,8 +224,8 @@ public class TrueDamageUtil {
         return Math.abs(target.getHealth() - expectedHealth);
     }
 
-    private static boolean finishHealthChange(LivingEntity target, float newHealth, LivingEntity attacker) {
-        if (newHealth <= 0.0f && target.getHealth() <= HEALTH_TOLERANCE) {
+    private static boolean finishHealthChange(LivingEntity target, float newHealth, LivingEntity attacker, boolean settleDeath) {
+        if (settleDeath && newHealth <= 0.0f && target.getHealth() <= HEALTH_TOLERANCE) {
             handleTrueDamageDeath(target, attacker);
         }
         return true;

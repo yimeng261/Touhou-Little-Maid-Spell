@@ -76,10 +76,11 @@ public class WoundRimeBladeBauble implements IMaidBauble {
 
         float newHealth = nowHealth;
         if (existing != null) {
-            // 目标若绕过 setHealth 回了血，本次命中后的血量不得高于记录基准减去本次伤害
+            // 目标若绕过 setHealth 回了血，本次命中后的血量不得高于记录基准减去本次伤害；
+            // 此时仍在 hurt() 调用栈内，压到 0 血后的死亡交给原版判定，与正常致死一样认不死图腾
             float ceiling = Math.max(0.0F, existing.getA() - damage);
             if (nowHealth > ceiling) {
-                TrueDamageUtil.setNewHealth(entity, ceiling, maid);
+                TrueDamageUtil.setNewHealth(entity, ceiling, maid, false);
                 nowHealth = IAuthoritativeHealth.health(entity);
             }
             newHealth = Math.min(ceiling, nowHealth);
