@@ -12,6 +12,69 @@
   Chaos Theory are not supported yet and are skipped. A maid's Omnira spells never hit or push back her owner or
   allies, harmless spells still affect allies, and utility effects that change blocks do not apply
 
+- 新增两个铁魔法末影系法术，不能在铭文台撰写，也不会出现在战利品中，战胜星之魔女后可在她的交易中以 10 绿宝石购买 1 级卷轴：「命轨预兆」预见目标的行动轨迹，在目标原位与预测落点各刻下一个星盘，2.5 秒后同时坍缩，仍留在原位的目标额外受到虚空伤害并被拉回；「镜花星舞」瞬移到目标周围三角位之一，另两点各留下一道星光残影，残影按施法者的实际近战攻击（继承武器、药水效果与饰品加成）先后挥斩，真身随后斩出虚空终结一击，施法者被眩晕时残影立即溃散。星之魔女二阶段也会使用这两个法术，血量降到约 40% 时必定施放一次镜花星舞；自定义挑战配置的二阶段法术中没有镜花星舞时不会强制施放。两个法术均含简体中文、英文与日文文本 /
+  Added two Ender spells for Iron's Spells 'n Spellbooks. They cannot be inscribed or looted; level 1 scrolls can be
+  bought from the Stellar Witch's trades for 10 emeralds each after she is defeated. Astral Foresight foretells the
+  target's path and etches an astrolabe seal at its current position and at its predicted position; both collapse
+  after 2.5 seconds, and a target still standing at its original position takes extra void damage and is pulled
+  back. Stellar Mirage blinks the caster to one vertex of a triangle around the target while two starlight mirages
+  take the other two; the mirages strike in turn with the caster's actual melee attacks, inheriting weapon, effect
+  and bauble bonuses, before the caster delivers a finishing void cleave, and stunning the caster shatters the
+  mirages at once. The Stellar Witch also uses both spells in her second phase and always casts Stellar Mirage once
+  when her health drops to about 40%, unless a custom challenge configuration lists phase-two spells without it. Both
+  spells come with Simplified Chinese, English and Japanese text
+
+- 新增道具「拓境」，用 4 个粉红色花簇、1 个回响碎片和 1 张纸合成（上中下三行依次为：花簇；花簇、回响碎片、花簇；纸），可把归隐之地中的隐世之境复制到主世界：在自己归隐之地的隐世之境内右键绑定；回到主世界右键地面选择落点，会显示预览范围；所有玩家退出预览范围后，在范围外附近潜行右键确认，由酒狐念诵后分批完成复制。复制内容包括建筑、容器内的物品、完整的樱花树，以及以樱花树林群系为中心的边缘地形过渡；隐世之境里的女仆会在主世界生成一份副本，主人不变，工作、待命与睡觉位置随之平移；归隐之地中的原结构、物品和女仆全部保留。每座隐世之境只能复制一次，只有该归隐之地或隐世之境的主人可以复制，全服同一时间只进行一个复制。从确认起落点范围被锁定，范围内的方块不能被破坏、放置或交互；复制中途失败或服务器在复制中途关闭时，落点会完整恢复原状，容器物品不会丢失或复制。在主世界执行 `/locate structure touhou_little_maid_spell:hidden_retreat` 可找到最近的复制地点；佩戴梦云水晶的女仆在复制的核心范围内与在归隐之地一样处于无敌状态 /
+  Added the Cherry Retreat Imprint, crafted from 4 Pink Petals, 1 Echo Shard and 1 Paper (top to bottom: petals;
+  petals, echo shard, petals; paper). It copies a Hidden Retreat from The Retreat into the Overworld: use it inside
+  the Hidden Retreat in your own Retreat to bind it, return to the Overworld and use it on the ground to preview the
+  landing site, then, once every player has left the preview area, sneak-use it from nearby to confirm, and the
+  Winefox recites while the copy is placed in stages. The copy includes the buildings, container contents, whole
+  cherry trees, and blended edge terrain with a Cherry Grove biome; maids inside the Hidden Retreat get a copy in the
+  Overworld with the same owner and with their work, standby and sleep positions shifted accordingly, while the
+  original structure, items and maids stay in The Retreat. Each Hidden Retreat can be copied only once, only by the
+  owner of the Retreat or of the Hidden Retreat, and only one copy runs on the server at a time. From confirmation on,
+  blocks in the landing site cannot be broken, placed or used; if the copy fails or the server stops midway, the site
+  is restored in full, without losing or duplicating container items. In the Overworld,
+  `/locate structure touhou_little_maid_spell:hidden_retreat` finds the nearest copy, and maids wearing the
+  Dreamcloud Crystal are invulnerable inside a copy's core as they are in The Retreat
+
+- 新增黑框无缝玻璃：在工作台用 8 个玻璃围住 1 个黑色染料，可合成 8 块，也可在本模组的创造模式物品栏中找到。相邻的黑框无缝玻璃会连成一整面，只在外缘显示黑色边框。与普通玻璃一样，需要精准采集才能掉落；它属于 `c:glass_blocks` 标签，可用于接受该标签的配方 /
+  Added Black-Framed Connected Glass: craft 8 by surrounding a black dye with 8 glass on a crafting table, or take it
+  from this mod's Creative tab. Adjacent blocks join into one pane with a black frame only along its outer edge. Like
+  regular glass it only drops when mined with Silk Touch, and it is in the `c:glass_blocks` tag, so recipes that
+  accept that tag can use it
+
+- 内置的「星之魔女酒狐」模型包升级到 1.1.0，新增「小星狐」模型，附带待机、手臂、女仆动作与铁魔法施法动画；开启 `compat.toml` 中的 `autoInstallTlmModelPack`（默认开启）时自动安装到游戏目录的 `tlm_custom_pack`，并删除旧版 1.0.0 目录 /
+  The bundled Stellar Witch Winefox model pack has been updated to 1.1.0 and adds the Little Star Fox model, with
+  idle, arm, maid action and Iron's Spells 'n Spellbooks casting animations; with `autoInstallTlmModelPack` in
+  `compat.toml` enabled (the default), it is installed into `tlm_custom_pack` in the game directory and the old 1.0.0
+  folder is removed
+
+- 「法术战斗」与「远程法术」任务支持枪械：安装 TaCZ 或 Superb Warfare 时，给女仆主手放一把枪、背包里放对应弹药，她会在战斗中开枪射击，不再拿枪托近战。施法期间或目标被遮挡时，她只暂停射击，换弹照常完成，射击冷却不会重置，因此可以同时携带法术书。女仆坐下或骑乘时不开枪 /
+  The Spell Combat and Ranged Spell tasks now support guns: with TaCZ or Superb Warfare installed, give a maid a gun in
+  her main hand and matching ammo in her inventory, and she shoots at her targets instead of hitting them with the gun
+  butt. While she is casting or the target is out of sight she only pauses firing, so reloads still finish and the
+  fire cooldown is not reset, which lets her carry spell books as well. Maids do not shoot while sitting or riding
+
+- 「法术战斗」与「远程法术」任务下，没有攻击目标时女仆会在附近随意走动、看向身边的玩家；发现敌人后立即停止闲逛，投入战斗 /
+  Under the Spell Combat and Ranged Spell tasks, maids now wander around and look at nearby players when they have no
+  target, and stop wandering to fight as soon as an enemy appears
+
+### 修复 / Bug Fixes
+
+- 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /
+  Fixed maids failing to read Goety focus bags, and focus bag casting throwing errors, when Omnira is installed
+
+### 升级说明 / Upgrade Notes
+
+- 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /
+  Removed Three Enclosures; in existing worlds, Three Enclosures scrolls and spell book slots become empty spells
+
+- 若关闭了 `autoInstallTlmModelPack` 并手动安装模型包，请手动删除 `tlm_custom_pack` 下旧的 `star_witch_winefox-1.0.0` 目录，否则星之魔女酒狐模型会重复出现 /
+  If `autoInstallTlmModelPack` is disabled and you install the model pack by hand, delete the old
+  `star_witch_winefox-1.0.0` folder from `tlm_custom_pack`, or the Stellar Witch Winefox model will be listed twice
+
 ---
 
 ## 1.9.4-neoforge
@@ -117,14 +180,6 @@
   Witch exempt), which may prevent phase transitions on some modded bosses that revive on death
 
 ---
-
-- 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /
-  Fixed maids failing to read Goety focus bags, and focus bag casting throwing errors, when Omnira is installed
-
-### 升级说明 / Upgrade Notes
-
-- 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /
-  Removed Three Enclosures; in existing worlds, Three Enclosures scrolls and spell book slots become empty spells
 
 ## 1.9.2-neoforge
 
