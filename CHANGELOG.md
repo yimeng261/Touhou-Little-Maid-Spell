@@ -118,6 +118,11 @@
 
 ---
 
+### 升级说明 / Upgrade Notes
+
+- 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /
+  Removed Three Enclosures; in existing worlds, Three Enclosures scrolls and spell book slots become empty spells
+
 ## 1.9.2-neoforge
 
 ### 新增功能 / New Features
