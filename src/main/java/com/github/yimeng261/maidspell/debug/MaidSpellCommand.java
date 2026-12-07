@@ -173,6 +173,7 @@ public class MaidSpellCommand {
 
             int successCount = 0;
             int failCount = 0;
+            int noDataCount = 0;
 
             for (Entity entity : targets) {
                 if (!(entity instanceof EntityMaid maid)) {
@@ -180,8 +181,15 @@ public class MaidSpellCommand {
                     continue;
                 }
 
+                // 只能由法术书建档：在这里建档会让女仆之后拿到法术书时跳过同步数据绑定
+                MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+                if (data == null) {
+                    noDataCount++;
+                    continue;
+                }
+
                 try {
-                    castSpellOnMaid(maid, spell, level);
+                    castSpellOnMaid(maid, data, spell, level);
                     successCount++;
                     LOGGER.debug("女仆 {} 施放了法术 {} (等级 {})", maid.getUUID(), spellId, level);
                 } catch (Exception e) {
@@ -203,15 +211,19 @@ public class MaidSpellCommand {
                 ));
             }
 
+            if (noDataCount > 0) {
+                context.getSource().sendFailure(Component.literal(
+                        String.format("%d 个女仆还没有铁魔法法术数据，请先让她装备铁魔法法术书", noDataCount)
+                ));
+            }
+
             return successCount;
         }
 
         /**
          * 让女仆施放指定法术
          */
-        private static void castSpellOnMaid(EntityMaid maid, AbstractSpell spell, int level) {
-            MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
-
+        private static void castSpellOnMaid(EntityMaid maid, MaidIronsSpellData data, AbstractSpell spell, int level) {
             LivingEntity target = maid.getTarget();
             if (target != null) {
                 data.setTarget(target);
