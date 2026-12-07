@@ -33,7 +33,7 @@ public final class WinefoxBossSpells {
             "irons_spellbooks:recall",
             "irons_spellbooks:portal",
             "irons_spellbooks:pocket_dimension",
-            "irons_spellbooks:angel_wings",
+            "irons_spellbooks:angel_wing",
             "irons_spellbooks:summon_horse"
     );
 
