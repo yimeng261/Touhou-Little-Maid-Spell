@@ -91,11 +91,15 @@ public final class OfflinePlayerDataScan {
 
     /**
      * 单人或局域网房主的所在维度：原版为房主读档时优先用 level.dat 的 Data.Player，而不是 playerdata 下的文件。
-     * 不区分专用服务器：单人存档转到专用服务器后，读到的是转服前留下、不再更新的房主记录。
-     * 房主在线、没有房主记录或读取失败时返回 null。
+     * 专用服务器返回 null：原版只为单人或局域网房主读取 level.dat 的房主记录。
+     * 专用服务器、房主在线、没有房主记录或读取失败时返回 null。
      */
     @Nullable
     public static HostPlayerDimension hostPlayerDimension(MinecraftServer server) {
+        // 专用服务器上的 Data.Player 是转服前留下、不再更新的记录
+        if (!server.isSingleplayer()) {
+            return null;
+        }
         File levelDat = server.getWorldPath(LevelResource.LEVEL_DATA_FILE).toFile();
         if (!levelDat.isFile()) {
             return null;
