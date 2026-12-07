@@ -33,13 +33,8 @@ public final class VirtualWandManager {
                 || focus == null || focus.isEmpty() || focusSlot < 0) {
             return null;
         }
-        FocusBagItemHandler handler;
-        try {
-            handler = FocusBagItemHandler.get(bag);
-        } catch (RuntimeException exception) {
-            return null;
-        }
-        if (focusSlot >= handler.getSlots()) {
+        FocusBagItemHandler handler = FocusBagHandlers.get(bag);
+        if (handler == null || focusSlot >= handler.getSlots()) {
             return null;
         }
         Item item = GoetyCompatItems.VIRTUAL_GOETY_WAND.get();

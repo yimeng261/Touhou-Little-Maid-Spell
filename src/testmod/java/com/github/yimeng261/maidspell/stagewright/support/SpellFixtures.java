@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.stagewright.support;
 
-import com.Polarice3.Goety.common.items.handler.FocusBagItemHandler;
+import com.github.yimeng261.maidspell.compat.goety.FocusBagHandlers;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.hollingsworth.arsnouveau.api.registry.SpellCasterRegistry;
@@ -40,7 +40,7 @@ public final class SpellFixtures {
             }
             case "goety" -> {
                 ItemStack stack = Actors.stack("goety:focus_bag");
-                FocusBagItemHandler.get(stack).setStackInSlot(0, Actors.stack("goety:fireball_focus"));
+                FocusBagHandlers.get(stack).setStackInSlot(0, Actors.stack("goety:fireball_focus"));
                 yield stack;
             }
             case "usefulmagic" -> {

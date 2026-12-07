@@ -118,6 +118,9 @@
 
 ---
 
+- 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /
+  Fixed maids failing to read Goety focus bags, and focus bag casting throwing errors, when Omnira is installed
+
 ### 升级说明 / Upgrade Notes
 
 - 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /

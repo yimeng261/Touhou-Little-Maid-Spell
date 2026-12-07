@@ -4,7 +4,7 @@ import com.Polarice3.Goety.api.items.magic.IFocus;
 import com.Polarice3.Goety.api.items.magic.IWand;
 import com.Polarice3.Goety.api.magic.SpellType;
 import com.Polarice3.Goety.common.entities.projectiles.MagicBolt;
-import com.Polarice3.Goety.common.items.handler.FocusBagItemHandler;
+import com.github.yimeng261.maidspell.compat.goety.FocusBagHandlers;
 import com.Polarice3.Goety.common.items.handler.SoulUsingItemHandler;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.compat.goety.GoetyCompatItems;
@@ -145,7 +145,7 @@ class GoetyVirtualWandTest {
         ItemStack bag = Actors.stack(FOCUS_BAG);
         ItemStack focus = Actors.stack(focusId);
         ctx.check(!bag.isEmpty() && !focus.isEmpty()).as("Goety 聚晶包与聚晶物品存在").isTrue();
-        FocusBagItemHandler.get(bag).setStackInSlot(0, focus);
+        FocusBagHandlers.get(bag).setStackInSlot(0, focus);
         maid.getMaidInv().setStackInSlot(0, bag);
 
         MaidGoetySpellData data = MaidGoetySpellData.getOrCreate(maid);
@@ -155,7 +155,7 @@ class GoetyVirtualWandTest {
     }
 
     private static ItemStack bagFocus(ItemStack bag) {
-        return FocusBagItemHandler.get(bag).getStackInSlot(0);
+        return FocusBagHandlers.get(bag).getStackInSlot(0);
     }
 
     private static boolean magicBoltFired(Stage ctx, EntityMaid maid) {

@@ -19,6 +19,7 @@ import com.Polarice3.Goety.api.items.magic.IWand;
 import com.Polarice3.Goety.api.magic.IChargingSpell;
 import com.Polarice3.Goety.api.magic.ISpell;
 import com.Polarice3.Goety.common.items.handler.FocusBagItemHandler;
+import com.github.yimeng261.maidspell.compat.goety.FocusBagHandlers;
 import com.Polarice3.Goety.common.items.magic.FocusBag;
 import com.Polarice3.Goety.common.magic.SpellStat;
 import com.Polarice3.Goety.utils.WandUtil;
@@ -50,7 +51,10 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
     protected List<ItemStack> collectSpellFromSingleSpellBook(ItemStack spellBook, EntityMaid maid) {
         List<ItemStack> availableFoci = new ArrayList<>();
         MaidGoetySpellData data = getData(maid);
-        FocusBagItemHandler bagHandler = FocusBagItemHandler.get(spellBook);
+        FocusBagItemHandler bagHandler = FocusBagHandlers.get(spellBook);
+        if (bagHandler == null) {
+            return availableFoci;
+        }
         // 遍历FocusBag中所有槽位的聚晶
         for (int i = 0; i < bagHandler.getSlots(); i++) {
             ItemStack focusStack = bagHandler.getStackInSlot(i);
