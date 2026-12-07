@@ -2785,6 +2785,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     /**
      * 誓约动画出手后延迟发放已绑定主人的魂符和蛋糕。
      * 延迟任务按 UUID 重新查玩家，避免捕获可能卸载的实体。
+     * 挑战者不在线也照常写入待发放标记，重新登录时由登录事件补发魂符和蛋糕。
      */
     private void throwVowCharm() {
         if (this.level().isClientSide || this.vowCharmGiven || this.vowPlayerId == null) {
@@ -2794,26 +2795,27 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         UUID playerId = this.vowPlayerId;
-        ServerPlayer initialReceiver = serverLevel.getServer().getPlayerList().getPlayer(playerId);
-        if (initialReceiver == null) {
-            return;
-        }
+        MinecraftServer server = serverLevel.getServer();
         this.vowCharmGiven = true;
         if (this.vowCharmMarkedPending) {
             // startVowSecond 已写下待发标记；玩家中途重登时登录事件已经补发过，这里不再重复发放。
-            if (!WinefoxChallengeProgress.hasPendingVowCharm(serverLevel.getServer(), playerId)) {
+            if (!WinefoxChallengeProgress.hasPendingVowCharm(server, playerId)) {
                 return;
             }
         } else {
             // 旧存档在 vow_2 演出中途读档：补齐玩家侧的誓约与待发放标记。
-            // 先写待发放标记：延迟窗口内玩家下线或停服，重登时由登录事件补发。
-            WinefoxChallengeProgress.markVowSealed(serverLevel.getServer(), playerId);
-            WinefoxChallengeProgress.markPendingVowCharm(serverLevel.getServer(), playerId);
+            // 标记存在服务端存档里只认 UUID，玩家不在线或随后停服，重登时都由登录事件补发。
+            WinefoxChallengeProgress.markVowSealed(server, playerId);
+            WinefoxChallengeProgress.markPendingVowCharm(server, playerId);
             if (this.legacyVowSealed && playerId.equals(this.legacyVowPlayerId)) {
                 this.legacyVowSealed = false;
                 this.legacyVowPlayerId = null;
             }
-            WinefoxProgressSyncEvents.sync(initialReceiver);
+            // 不在线时登录事件会先补发再同步进度，这里不必同步。
+            ServerPlayer online = server.getPlayerList().getPlayer(playerId);
+            if (online != null) {
+                WinefoxProgressSyncEvents.sync(online);
+            }
         }
         // 出手的观感：信物从她手边飞出，散一段星尘；到手时在玩家身上再补一次。
         serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(0.8D), this.getZ(),
