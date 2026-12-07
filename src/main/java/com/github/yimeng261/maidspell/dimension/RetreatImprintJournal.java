@@ -31,7 +31,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
@@ -168,9 +167,9 @@ final class RetreatImprintJournal {
     static void checkPermission(ServerLevel target, ServerPlayer player, BlockPos position, BlockState before,
                                 boolean placing) {
         if (!target.mayInteract(player, position)
-                || (!before.isAir() && NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(target, position, before, player)).isCanceled())
-                || (placing && NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(
-                        BlockSnapshot.create(target.dimension(), target, position), before, player)).isCanceled())) {
+                || (!before.isAir() && RetreatImprint.postProbe(new BlockEvent.BreakEvent(target, position, before, player)))
+                || (placing && RetreatImprint.postProbe(new BlockEvent.EntityPlaceEvent(
+                        BlockSnapshot.create(target.dimension(), target, position), before, player)))) {
             throw new RetreatImprint.Refused("protected", position.getX(), position.getY(), position.getZ());
         }
     }

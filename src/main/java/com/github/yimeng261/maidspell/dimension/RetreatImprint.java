@@ -24,8 +24,11 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -56,6 +59,8 @@ public final class RetreatImprint {
     private static final TicketType<UUID> TICKET = TicketType.create("maidspell_retreat_imprint", Comparator.<UUID>naturalOrder());
     private static Job active;
     private static boolean unableToRecover;
+    // 只在服务器主线程读写；只放行 postProbe 自己发出的那个事件，其他模组在处理器里同步发出的连锁破坏、放置照常上锁。
+    private static Event probeEvent;
 
     private RetreatImprint() {
     }
@@ -273,21 +278,33 @@ public final class RetreatImprint {
         }
     }
 
-    // 日志存在期间，落点范围拒绝玩家的常规交互。
+    // 拓境任务进行期间（从确认开始），落点范围拒绝玩家的常规交互。
     private static boolean isLocked(Level level, BlockPos pos) {
-        return active != null && active.target == level && active.durable && containsXZ(active.area, pos);
+        return active != null && active.target == level && containsXZ(active.area, pos);
+    }
+
+    // 探测发出的是真实事件，其他模组可能按真实破坏或放置统计。
+    static <T extends Event & ICancellableEvent> boolean postProbe(T event) {
+        Event previous = probeEvent;
+        probeEvent = event;
+        try {
+            NeoForge.EVENT_BUS.post(event);
+        } finally {
+            probeEvent = previous;
+        }
+        return event.isCanceled();
     }
 
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent event) {
-        if (event.getLevel() instanceof Level level && isLocked(level, event.getPos())) {
+        if (event != probeEvent && event.getLevel() instanceof Level level && isLocked(level, event.getPos())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onPlace(BlockEvent.EntityPlaceEvent event) {
-        if (event.getLevel() instanceof Level level && isLocked(level, event.getPos())) {
+        if (event != probeEvent && event.getLevel() instanceof Level level && isLocked(level, event.getPos())) {
             event.setCanceled(true);
         }
     }
