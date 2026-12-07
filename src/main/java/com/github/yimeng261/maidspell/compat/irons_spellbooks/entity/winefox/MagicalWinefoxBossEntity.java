@@ -1749,6 +1749,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
         this.tickActionEvents();
         this.tickChallengeStart();
+        if (this.tickCount % 20 == 0) this.restoreChallengeActiveMark();
         this.tickVow();
         this.tickGreeting();
         this.tickRetiredMaids();
@@ -2148,7 +2149,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      */
     private void adoptChallengeFrom(Player owner) {
         this.challengerId = owner.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(this.getServer(), owner.getUUID());
+        this.markChallengeActive(owner.getUUID());
         this.hasStartedChallenge = true;
         this.resetBattleTally();
         this.entityData.set(RESTRICTED, false);
@@ -2935,7 +2936,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         // 同 adoptChallengeFrom：不置空交易表，只把交易界面收掉。
         this.setTradingPlayer(null);
         this.challengerId = challenger.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(this.getServer(), challenger.getUUID());
+        this.markChallengeActive(challenger.getUUID());
         this.challengeStartTicks = WinefoxAction.CURTSY_COMBAT.durationTicks();
         this.beginAction(WinefoxAction.CURTSY_COMBAT);
         this.level().playSound(null, this.blockPosition(),
@@ -2960,7 +2961,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (challenger == null || !challenger.isAlive() || challenger.isSpectator()
             || this.distanceToSqr(challenger) > CHALLENGER_MAX_DISTANCE * CHALLENGER_MAX_DISTANCE
             || challenger.getHealth() <= duelSurvivalFloor()) {
-            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId);
+            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
             this.challengerId = null;
             // 表演中途作废也要把动作收掉：动作是同步值，挂着不放，magic_casting 通道就会继续拿这段行礼
             // 盖住她回坐姿后的 sit，玩家看到的是一边坐着一边鞠躬。
@@ -3944,7 +3945,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.maidspell$setEncounterState(WinefoxEncounterState.SEATED);
         this.entityData.set(CURTSYING, false);
         this.entityData.set(BATTLE_MUSIC, false);
-        WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId);
+        WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
         this.challengerId = null;
         this.challengeStartTicks = 0;
         this.clearAction();
@@ -4420,15 +4421,20 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * 实体加入世界时补记挑战中标记。挑战者和阶段随实体存档，进度存档里的标记可能对不上：
-     * 旧版本记在玩家身上的标记升级时已丢弃，崩服时实体区块和进度存档也可能不同步。
+     * 实体加入世界时以及战斗中每秒补记一次挑战中标记，进度存档与随实体存档的挑战者、阶段对不上时以实体为准。
+     * 玩家的记录属于另一只 Boss 时不改动，那一场收场清掉记录后由这里补回。
      */
     private void restoreChallengeActiveMark() {
         WinefoxEncounterState state = this.maidspell$encounterState();
         if (this.challengerId != null
                 && (state == WinefoxEncounterState.CHALLENGE_START || state == WinefoxEncounterState.COMBAT)) {
-            WinefoxChallengeProgress.markChallengeActive(this.getServer(), this.challengerId);
+            WinefoxChallengeProgress.restoreChallengeActive(this.getServer(), this.challengerId, this.getUUID(), this.level().dimension());
         }
+    }
+
+    /** 把玩家记为正在和这只 Boss 挑战，所在维度取 Boss 当前维度。 */
+    private void markChallengeActive(UUID playerId) {
+        WinefoxChallengeProgress.markChallengeActive(this.getServer(), playerId, this.getUUID(), this.level().dimension());
     }
 
     @Nullable
@@ -5000,7 +5006,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         BossLifecycleAccess.withAuthorizedTeardown(this, RemovalReason.DISCARDED, () -> {
-            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId);
+            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
             this.challengerId = null;
             this.recallSummons();
             this.releaseRetiredMaids();

@@ -194,7 +194,7 @@ public final class WinefoxNonLethalGuard {
         }
         // 正赛参与者只有挑战者本人和他的女仆，召唤物等其他受击者扫描也找不到酒狐。
         UUID challengerId = resolveChallengerPlayerId(victim);
-        if (!WinefoxChallengeProgress.hasActiveChallenge(serverLevel.getServer(), challengerId)) {
+        if (!WinefoxChallengeProgress.hasActiveChallenge(serverLevel, challengerId)) {
             return null;
         }
         return serverLevel.getEntitiesOfClass(MagicalWinefoxBossEntity.class,
