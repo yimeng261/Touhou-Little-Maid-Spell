@@ -3,4 +3,4 @@ topology: dedicatedServer
 mods:
   exclude: [irons_spellbooks, skillcasting, irons_lib, ars_nouveau, psi, goety, usefulmagic, cooparticlesapi, kotlinforforge,
             slashblade, patchouli, geckolib, curios, jade, appleskin, farmersdelight, playeranimator, c2me,
-            youkaisfeasts, youkaishomecoming, jei, terrablender, infiniverse, nuggets]
+            youkaisfeasts, youkaishomecoming, jei, terrablender, infiniverse, nuggets, omnira]
