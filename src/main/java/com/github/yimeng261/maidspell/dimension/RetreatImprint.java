@@ -527,12 +527,12 @@ public final class RetreatImprint {
                 message("clear_area");
             }
             if (waiting >= SAFE_WAIT_TIMEOUT_TICKS) {
-                if (!recover) {
-                    throw new Refused("clear_area");
-                }
-                // 崩溃恢复阶段不能被挂机玩家无限阻塞：超时后直接推进回滚并复位计数。
                 waiting = 0;
-                return true;
+                // 回滚与恢复不能被留在落点内的玩家无限阻塞：超时后继续推进。
+                if (recover || stage == Stage.ROLLBACK || stage == Stage.RESTORE_BIOMES) {
+                    return true;
+                }
+                throw new Refused("clear_area");
             }
             return false;
         }
