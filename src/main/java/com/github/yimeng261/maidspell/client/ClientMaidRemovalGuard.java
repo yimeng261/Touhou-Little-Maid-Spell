@@ -57,8 +57,12 @@ public final class ClientMaidRemovalGuard {
 
     public static boolean protectsIndex(EntityMaid maid) {
         if (!(maid.level() instanceof ClientLevel level) || AUTHORIZED.get() == maid) return false;
+        return isTracked(level, maid.getId(), maid.getUUID()) || AnchorCoreProtection.hasAnchorCore(maid);
+    }
+
+    public static boolean isTracked(ClientLevel level, int entityId, UUID uuid) {
         Map<Integer, UUID> tracking = tracked(level, false);
-        return tracking != null && maid.getUUID().equals(tracking.get(maid.getId())) || AnchorCoreProtection.hasAnchorCore(maid);
+        return tracking != null && uuid.equals(tracking.get(entityId));
     }
 
     public static boolean hasProtectedIndexes() {
