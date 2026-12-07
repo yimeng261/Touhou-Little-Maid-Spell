@@ -32,8 +32,9 @@ import java.util.List;
 /**
  * Goety 聚晶包施法：女仆只带聚晶包时通过隐藏的虚拟法杖施法，手上的真实法杖优先于虚拟法杖，
  * 背包里的法杖不参与选择；虚拟法杖的聚晶读取代理到聚晶包槽位，施法结束后上下文释放。
+ * 不装万象：万象包过的能力会让 Goety 自己读法杖聚晶时强转失败。
  */
-@Scene("tlms")
+@Scene("tlms.noOmnira")
 @Requires(mods = "goety")
 @DisplayName("Goety 聚晶包：虚拟法杖施法")
 class GoetyVirtualWandTest {

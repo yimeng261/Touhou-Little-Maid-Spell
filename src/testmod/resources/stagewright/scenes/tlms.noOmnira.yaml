@@ -1,0 +1,4 @@
+# 同 tlms，另外不装万象：万象把所有物品处理器能力包了一层，Goety 自己读法杖与聚晶包时的强转会失败，与女仆无关
+topology: dedicatedServer
+mods:
+  exclude: [usefulmagic, cooparticlesapi, omnira]
