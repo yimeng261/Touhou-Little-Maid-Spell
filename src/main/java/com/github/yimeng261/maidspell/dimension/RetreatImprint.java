@@ -561,7 +561,13 @@ public final class RetreatImprint {
             long deadline = System.nanoTime() + TICK_BUDGET;
             int end = Math.min(journal.size(), applied + BLOCKS_PER_TICK);
             for (; applied < end && System.nanoTime() < deadline; applied++) {
-                journal.applyBlock(target, applied);
+                try {
+                    journal.applyBlock(target, applied);
+                } catch (RuntimeException e) {
+                    // applyBlock 可能已清空这一格的容器，回滚要把它也覆盖进去。
+                    applied++;
+                    throw e;
+                }
             }
             if (applied == journal.size()) {
                 columnCursor = 0;
