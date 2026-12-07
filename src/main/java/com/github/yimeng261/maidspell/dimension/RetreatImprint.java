@@ -382,7 +382,8 @@ public final class RetreatImprint {
         private Stage stage = Stage.LOAD;
         private boolean durable;
         private boolean recover;
-        private int waiting;
+        private int loadTicks;
+        private int clearAreaWaitTicks;
         private int chunkCursor;
         private int columnCursor;
         private int applied;
@@ -433,7 +434,7 @@ public final class RetreatImprint {
         }
 
         private void load() {
-            if (++waiting > LOAD_TIMEOUT) {
+            if (++loadTicks > LOAD_TIMEOUT) {
                 throw new Refused("load_failed");
             }
             if (!loading.isDone()) {
@@ -534,24 +535,30 @@ public final class RetreatImprint {
 
         private static final int SAFE_WAIT_TIMEOUT_TICKS = 20 * 60;
 
+        private boolean undoing() {
+            return recover || stage == Stage.ROLLBACK || stage == Stage.RESTORE_BIOMES;
+        }
+
         private boolean safeToWrite() {
             if (playersOutside(target, area)) {
-                waiting = 0;
+                // 回滚与恢复阶段累计计时：玩家进出落点不会让已到期的超时重新开始
+                if (!undoing()) {
+                    clearAreaWaitTicks = 0;
+                }
                 return true;
             }
-            waiting++;
-            if (waiting % 100 == 1) {
+            if (clearAreaWaitTicks < SAFE_WAIT_TIMEOUT_TICKS && ++clearAreaWaitTicks % 100 == 1) {
                 message("clear_area");
             }
-            if (waiting >= SAFE_WAIT_TIMEOUT_TICKS) {
-                waiting = 0;
-                // 回滚与恢复不能被留在落点内的玩家无限阻塞：超时后继续推进。
-                if (recover || stage == Stage.ROLLBACK || stage == Stage.RESTORE_BIOMES) {
-                    return true;
-                }
-                throw new Refused("clear_area");
+            if (clearAreaWaitTicks < SAFE_WAIT_TIMEOUT_TICKS) {
+                return false;
             }
-            return false;
+            // 回滚与恢复不能被留在落点内的玩家无限阻塞：超时后不再等待，一直推进到回滚结束
+            if (undoing()) {
+                return true;
+            }
+            clearAreaWaitTicks = 0;
+            throw new Refused("clear_area");
         }
 
         private void apply() {
@@ -653,7 +660,7 @@ public final class RetreatImprint {
             if (!durable) {
                 reportFailure(e);
                 finish();
-            } else if (recover || stage == Stage.ROLLBACK || stage == Stage.RESTORE_BIOMES) {
+            } else if (undoing()) {
                 unableToRecover = true;
                 message("recovery_failed");
                 finish();
