@@ -79,7 +79,7 @@ import java.util.TreeSet;
 import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
 
 /**
- * 星之魔女系列内容（需要铁魔法）：11 个法术的获取限制与文案、创造物品栏两页、长剑/法杖/法帽/投枪的附魔与属性、
+ * 星之魔女系列内容（需要铁魔法）：13 个法术的获取限制与文案、创造物品栏两页、长剑/法杖/法帽/投枪的附魔与属性、
  * 星锚珍珠、归星配方、投枪投掷。
  */
 @Scene("tlms")
@@ -88,7 +88,7 @@ import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
 class StellarContentTest {
     private static final List<String> EXCLUSIVE_SPELLS = List.of("starfall_modified", "magic_shotgun", "void_phase",
             "sword_prison", "teleport_modified", "star_shadow_strike", "triple_star_arrow",
-            "palm_black_hole", "seven_star_guidance");
+            "palm_black_hole", "seven_star_guidance", "astral_foresight", "stellar_mirage");
     private static final List<String> OBTAINABLE_SPELLS = List.of("companion_black_hole", "spellbreaking_echo");
     /** 只有星之魔女自己放、卷轴玩家拿不到的法术，没有说明文本。 */
     private static final String NO_GUIDE = "palm_black_hole";
