@@ -43,6 +43,9 @@ public final class MaidDamageProcessor {
      * <p>正常受伤先在战斗记录里记一笔、同一 tick 内再按同样的量扣血，所以只认本 tick 记的最后一笔。
      * 写入方（原版 setHealth 与直接写同步数据的模组）会把生命截到 [0, 上限]，致死一击写下的是 0 而不是负数，
      * 此时记账伤害不小于当前生命也算对上，返回记账伤害而不是被截断的掉血量。
+     *
+     * <p>每笔战斗记录只放行一次：对上即作废，之后这次写入被饰品或发簪取消也一样，
+     * 因为同一 tick 内按相同数额再写一次不是新的伤害。按引用比较，是因为缓存的伤害来源会让不同的两笔记录值相等。
      */
     public static float commonHurtDamage(float requestedHealth, LivingEntity entity) {
         CombatTracker tracker = entity.getCombatTracker();
@@ -50,13 +53,20 @@ public final class MaidDamageProcessor {
         if (entries.isEmpty() || tracker.lastDamageTime != entity.tickCount) {
             return Float.NaN;
         }
-        float recorded = entries.get(entries.size() - 1).damage();
+        CombatEntry last = entries.get(entries.size() - 1);
+        SettledCombatEntryHolder settled = (SettledCombatEntryHolder) tracker;
+        if (settled.maidspell$settledEntry() == last) {
+            return Float.NaN;
+        }
+        float recorded = last.damage();
         float currentHealth = entity.getHealth();
         float dropped = currentHealth - requestedHealth;
         if (Math.abs(recorded - dropped) <= HURT_TOLERANCE) {
+            settled.maidspell$markSettled(last);
             return dropped;
         }
         if (requestedHealth <= 0.0f && recorded >= currentHealth - HURT_TOLERANCE) {
+            settled.maidspell$markSettled(last);
             return recorded;
         }
         return Float.NaN;

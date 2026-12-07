@@ -145,6 +145,21 @@ class HealthWriteGuardTest {
         });
     }
 
+    @DisplayName("同一 tick 内按同样数额再直接写一次，一笔记账只扣一次血")
+    @Test
+    void settledEntryDoesNotPassTwice(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.flat(game, plot, reporter);
+        ctx.run(() -> {
+            EntityMaid maid = Actors.stillMaid(ctx, -2, 0, 0);
+            Actors.setMaidHealth(maid, 10.0F);
+            foreignHurt(maid, mobAttack(ctx, husk(ctx)), 3.0F);
+            float afterHit = maid.getHealth();
+            ctx.check(afterHit).as("记账 3 并直接写入后的生命").isEqualTo(7.0F);
+            foreignWrite(maid, afterHit - 3.0F);
+            ctx.check(maid.getHealth()).as("同一 tick 内同额再写一次后的生命").isEqualTo(afterHit);
+        });
+    }
+
     // ---- 魂之书主人保护 ----
 
     @DisplayName("魂之书保护主人：直接写同步数据的掉血被拦下，正常受伤照常扣血")
@@ -160,6 +175,23 @@ class HealthWriteGuardTest {
             owner.invulnerableTime = 0;
             owner.hurt(owner.damageSources().generic(), 4.0F);
             ctx.check(owner.getHealth()).as("正常受 4 点伤害后主人的生命").isEqualTo(16.0F);
+        });
+    }
+
+    @DisplayName("魂之书保护主人：一笔记账放行一次掉血后，同一 tick 内同额的直接写入被拦下")
+    @Test
+    void soulBookBlocksRepeatedOwnerWrite(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.flat(game, plot, reporter);
+        ctx.run(() -> {
+            ServerPlayer owner = Owners.visitor(ctx, "TlmsHealthOwner", 0, 0, 0);
+            Players.ownedMaid(ctx, owner, 2, 0, 0, SOUL_BOOK);
+            owner.setHealth(20.0F);
+            foreignHurt(owner, owner.damageSources().generic(), 4.0F);
+            ctx.check(owner.getHealth()).as("记账 4 并直接写入后主人的生命").isEqualTo(16.0F);
+            foreignWrite(owner, owner.getHealth() - 4.0F);
+            float after = owner.getHealth();
+            owner.setHealth(owner.getMaxHealth());
+            ctx.check(after).as("同一 tick 内同额再写一次后主人的生命").isEqualTo(16.0F);
         });
     }
 

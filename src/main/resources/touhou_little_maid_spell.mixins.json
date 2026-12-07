@@ -55,6 +55,7 @@
     "StaranchorStunLivingEntityMixin",
     "StructureTemplateMixin",
     "StructureTemplateManagerMixin",
+    "CombatTrackerSettledEntryMixin",
     "SynchedEntityDataHealthMixin",
     "MaidHealthDataItemMixin",
     "WinefoxDamageClampMixin",
