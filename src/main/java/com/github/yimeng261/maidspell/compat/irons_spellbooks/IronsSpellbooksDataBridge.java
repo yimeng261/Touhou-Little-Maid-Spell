@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-/** 通用铁魔法数据查询桥接，只在对应版本启用时触碰该版本的法术容器类型。 */
+/** 通用铁魔法数据查询桥接，只在对应版本启用时触碰该版本的法术容器类型；查询不建档。 */
 public final class IronsSpellbooksDataBridge {
 
     private IronsSpellbooksDataBridge() {
@@ -40,11 +40,15 @@ public final class IronsSpellbooksDataBridge {
         }
 
         static LivingEntity originalTarget(EntityMaid maid) {
-            return MaidIronsSpellData.getOrCreate(maid).getOriginTarget();
+            MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+            return data == null ? null : data.getOriginTarget();
         }
 
         static boolean isOwnerCast(EntityMaid maid) {
-            MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
+            MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+            if (data == null) {
+                return false;
+            }
             LivingEntity originTarget = data.getOriginTarget();
             return data.isCastingAtOwner() && originTarget != null && originTarget != maid.getOwner();
         }
