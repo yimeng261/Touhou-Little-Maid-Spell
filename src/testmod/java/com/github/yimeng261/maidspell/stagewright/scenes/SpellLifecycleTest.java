@@ -279,7 +279,7 @@ class SpellLifecycleTest {
         ISpellBookProvider<?, ?> iss = provider(ctx, "irons_spellbooks");
         ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsSpellOwner", 0, 0, -3));
         Mob target = ctx.get(() -> Actors.spawn(ctx, "minecraft:zombie", 0, 0, 5, true));
-        EntityMaid maid = ctx.get(() -> castingMaid(ctx, owner, target));
+        EntityMaid maid = castingMaid(ctx, owner, target);
         UUID id = maid.getUUID();
         ctx.await(40, "女仆开始施法", () -> iss.isCasting(maid));
         ItemStack slab = ctx.get(() -> Players.storeInSlab(owner, maid));
@@ -307,7 +307,7 @@ class SpellLifecycleTest {
         ISpellBookProvider<?, ?> iss = provider(ctx, "irons_spellbooks");
         ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsSpellOwner", 0, 0, -3));
         Mob target = ctx.get(() -> Actors.spawn(ctx, "minecraft:zombie", 0, 0, 5, true));
-        EntityMaid maid = ctx.get(() -> castingMaid(ctx, owner, target));
+        EntityMaid maid = castingMaid(ctx, owner, target);
         ctx.await(40, "女仆开始施法", () -> iss.isCasting(maid));
         ctx.run(() -> maid.openMaidGui(owner));
         ctx.await(10, "打开背包后停止施法", () -> !iss.isCasting(maid));
@@ -517,15 +517,21 @@ class SpellLifecycleTest {
     // ---- 铁魔法真实施法 ----
 
     /** 开始施放持续法术（冰锥术）的铁魔法女仆（服务端线程）。 */
+    /** 测试线程。女仆进世界后的法术书初始化排在服务端主线程的下一个任务里，要等它跑完再施法，否则施法状态会被它重置。 */
     private static EntityMaid castingMaid(Stage ctx, ServerPlayer owner, Mob target) {
-        EntityMaid maid = Actors.sittingMaid(ctx, 0, 0, 0);
-        ctx.check(Players.tame(owner, maid)).as("驯服女仆").isTrue();
-        ItemStack book = Actors.parse(ctx, CONE_OF_COLD_BOOK);
-        maid.setItemSlot(EquipmentSlot.OFFHAND, book);
-        SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
-        manager.addSpellItem(maid, book);
-        SpellBookManager.getProvider("irons_spellbooks").setTarget(maid, target);
-        manager.castSpell(maid);
+        EntityMaid maid = ctx.get(() -> {
+            EntityMaid placed = Actors.sittingMaid(ctx, 0, 0, 0);
+            ctx.check(Players.tame(owner, placed)).as("驯服女仆").isTrue();
+            ItemStack book = Actors.parse(ctx, CONE_OF_COLD_BOOK);
+            placed.setItemSlot(EquipmentSlot.OFFHAND, book);
+            SpellBookManager.getOrCreateManager(placed).addSpellItem(placed, book);
+            return placed;
+        });
+        ctx.ticks(2);
+        ctx.run(() -> {
+            SpellBookManager.getProvider("irons_spellbooks").setTarget(maid, target);
+            SpellBookManager.getOrCreateManager(maid).castSpell(maid);
+        });
         return maid;
     }
 
