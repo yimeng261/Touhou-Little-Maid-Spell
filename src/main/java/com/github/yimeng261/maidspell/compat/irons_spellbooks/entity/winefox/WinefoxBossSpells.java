@@ -26,8 +26,10 @@ public final class WinefoxBossSpells {
 
     private static final ResourceLocation ARCANE_SHACKLE_ID =
             ResourceLocation.fromNamespaceAndPath("irons_spellbooks", "arcane_shackle");
+    // 锤击与触碰挖掘由非玩家施放时不经冒险模式与方块破坏事件，模仿后会直接毁坏地形
     private static final Set<String> MIMIC_UNSAFE_SPELLS = Set.of(
             "irons_spellbooks:spectral_hammer",
+            "irons_spellbooks:touch_dig",
             "irons_spellbooks:recall",
             "irons_spellbooks:portal",
             "irons_spellbooks:pocket_dimension",
