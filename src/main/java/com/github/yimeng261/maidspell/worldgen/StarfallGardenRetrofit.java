@@ -74,8 +74,7 @@ public final class StarfallGardenRetrofit {
     /** 此时主世界尚未创建，只重置内存状态。 */
     @SubscribeEvent
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
-        StarfallGardenData.resetSession();
-        pendingPlacement = null;
+        resetSessionState();
     }
 
     @SubscribeEvent
@@ -100,6 +99,10 @@ public final class StarfallGardenRetrofit {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
+        resetSessionState();
+    }
+
+    private static void resetSessionState() {
         StarfallGardenData.resetSession();
         pendingPlacement = null;
     }
@@ -119,7 +122,8 @@ public final class StarfallGardenRetrofit {
     /**
      * 开服完成后在主线程跑补生成：认领阶段同步推进最多 {@value #MAX_CLAIM_CANDIDATES} 个候选区块；
      * 放置阶段选定落点后，每 tick 写 {@value #CHUNKS_PER_PLACEMENT_TICK} 个区块，最多 {@value #MAX_PLACEMENT_CHUNKS} 个。
-     * 跑完一次就记 RetrofitAttempted，之后开服直接跳过；放置写入中途失败或停服则不记，下次开服重试，
+     * 跑完一次就记 RetrofitAttempted，之后开服直接跳过；放置写入中途失败或停服则不记，下次开服重试。
+     * 写入失败时退还本次补生成抢到的名额，本次会话的世界生成仍可放一座；
      * 写入失败或崩服累计 {@value #MAX_PLACEMENT_ATTEMPTS} 次后放弃，并关闸防止世界生成再放一座。
      */
     @SubscribeEvent
@@ -127,7 +131,9 @@ public final class StarfallGardenRetrofit {
         try {
             runRetrofit(event.getServer());
         } catch (RuntimeException e) {
-            // 补生成只是尽力而为，失败不能影响开服
+            // 补生成只是尽力而为，失败不能影响开服；releaseReserve 只退还补生成预约的名额，存档已有庭院时闸门保持关闭
+            StarfallGardenData.releaseReserve();
+            pendingPlacement = null;
             MaidSpellMod.LOGGER.error("星落之庭旧存档补生成失败", e);
         }
     }
@@ -318,7 +324,8 @@ public final class StarfallGardenRetrofit {
 
     /**
      * 写入一批区块并随之写入各区块对起点的引用；没写完就把剩下的排到下一 tick，写完再登记起点、落盘名额并记账。
-     * 写入失败或停服时名额只在本次会话内保持占用，不落盘也不记账，下次开服重新补生成，次数受 {@value #MAX_PLACEMENT_ATTEMPTS} 限制。
+     * 写入失败时退还本次会话的名额，让世界生成还能放一座；不落盘也不记已尝试，下次开服重试，次数受 {@value #MAX_PLACEMENT_ATTEMPTS} 限制。
+     * 停服时名额不退还，会话随停服重置。
      */
     private static void continuePlacement(MinecraftServer server, PlacementTask task) {
         if (!server.isRunning()) {
@@ -345,7 +352,8 @@ public final class StarfallGardenRetrofit {
                 chunk.addReferenceForStructure(task.garden(), task.candidate().toLong());
             }
         } catch (RuntimeException e) {
-            MaidSpellMod.LOGGER.error("星落之庭补生成：写入候选 {} 时失败，留待下次开服重试",
+            StarfallGardenData.releaseReserve();
+            MaidSpellMod.LOGGER.error("星落之庭补生成：写入候选 {} 时失败，已退还名额，本次会话的世界生成仍可放一座，下次开服重试",
                     task.candidate(), e);
             return;
         }
@@ -357,6 +365,7 @@ public final class StarfallGardenRetrofit {
         }
 
         if (!registerStart(overworld, task.garden(), task.start(), task.candidate())) {
+            StarfallGardenData.releaseReserve();
             return;
         }
         BoundingBox box = task.start().getBoundingBox();
