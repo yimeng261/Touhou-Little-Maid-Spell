@@ -25,6 +25,7 @@ import org.junit.jupiter.api.TestReporter;
 import java.util.List;
 
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.ANCHOR;
+import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.awaitListed;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.listed;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.netherSpot;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.pocketMaid;
@@ -41,8 +42,9 @@ class EnderPocketIntegratedTest {
                                  TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
         ServerPlayer player = Players.host(ctx, host);
+        EntityMaid plain = ctx.get(() -> pocketMaid(ctx, player, 0, 0, 40));
+        awaitListed(ctx, player, plain);
         ctx.run(() -> {
-            EntityMaid plain = pocketMaid(ctx, player, 0, 0, 40);
             Vec3 start = player.position();
             ctx.check(EnderPocketService.teleportToMaid(player, plain.getUUID())).as("传送到没戴锚定核心的女仆").isFalse();
             ctx.check(player.position().distanceTo(start)).as("被拒绝后玩家位移").isLessThan(0.01);
@@ -57,9 +59,10 @@ class EnderPocketIntegratedTest {
                             TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
         ServerPlayer player = Players.host(ctx, host);
+        // 女仆放在地板范围内，周围一圈才有可站的地面
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, player, 0, 0, 12, ANCHOR));
+        awaitListed(ctx, player, maid);
         BlockPos at = ctx.get(() -> {
-            // 女仆放在地板范围内，周围一圈才有可站的地面
-            EntityMaid maid = pocketMaid(ctx, player, 0, 0, 12, ANCHOR);
             BlockPos pos = maid.blockPosition();
             // 女仆东南西北都是墙，只有西北角空着
             for (BlockPos wall : List.of(pos.north(), pos.south(), pos.east(), pos.west(), pos.north().east(),
@@ -127,6 +130,7 @@ class EnderPocketIntegratedTest {
         Stage ctx = Stage.flat(game, plot, reporter);
         ServerPlayer player = Players.host(ctx, host);
         EntityMaid maid = ctx.get(() -> pocketMaid(ctx, player, 0, 0, 40, ANCHOR));
+        awaitListed(ctx, player, maid);
         Entity boat = ctx.get(() -> {
             Entity spawned = Actors.spawn(ctx, "minecraft:boat", 1, 0, 0, false);
             player.startRiding(spawned, true);
@@ -152,6 +156,7 @@ class EnderPocketIntegratedTest {
         ServerPlayer player = Players.host(ctx, host);
         EntityMaid first = ctx.get(() -> pocketMaid(ctx, player, 0, 0, 40, ANCHOR));
         EntityMaid second = ctx.get(() -> pocketMaid(ctx, player, 40, 0, 0, ANCHOR));
+        awaitListed(ctx, player, first, second);
         ctx.run(() -> {
             new C2SEnderPocketTeleport(first.getUUID()).handle(player);
             new C2SEnderPocketTeleport(second.getUUID()).handle(player);

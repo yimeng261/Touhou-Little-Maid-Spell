@@ -118,6 +118,12 @@ class EnderPocketTest {
         return EnderPocketService.getPlayerEnderPocketMaids(player).stream().map(EnderPocketService.EnderPocketMaidInfo::getMaidUUID).toList();
     }
 
+    /** 女仆进世界后在服务端主线程的下一个任务里才登记到主人名下，登记前列表、打开和传送都找不到她。 */
+    static void awaitListed(Stage ctx, ServerPlayer owner, EntityMaid... maids) {
+        List<UUID> ids = java.util.Arrays.stream(maids).map(EntityMaid::getUUID).toList();
+        ctx.await(20, "女仆登记到主人名下", () -> listed(owner).containsAll(ids));
+    }
+
     /** 当前远程会话（没有时为 null）。 */
     static Object session(ServerPlayer player) {
         Map<UUID, ?> sessions = Reflect.field(null, EnderPocketService.class, "REMOTE_SESSIONS");
@@ -155,13 +161,15 @@ class EnderPocketTest {
     @Test
     void listShowsOwnLivingPocketMaids(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3));
+        ServerPlayer stranger = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketStranger", 0, 0, -5));
+        EntityMaid listed = ctx.get(() -> pocketMaid(ctx, owner, 2, 0, 0));
+        EntityMaid bare = ctx.get(() -> Owners.maid(ctx, owner, -2, 0, 0));
+        EntityMaid dead = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 2));
+        EntityMaid others = ctx.get(() -> pocketMaid(ctx, stranger, 0, 0, 4));
+        awaitListed(ctx, owner, listed, dead);
+        awaitListed(ctx, stranger, others);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3);
-            ServerPlayer stranger = Owners.visitor(ctx, "TlmsPocketStranger", 0, 0, -5);
-            EntityMaid listed = pocketMaid(ctx, owner, 2, 0, 0);
-            EntityMaid bare = Owners.maid(ctx, owner, -2, 0, 0);
-            EntityMaid dead = pocketMaid(ctx, owner, 0, 0, 2);
-            EntityMaid others = pocketMaid(ctx, stranger, 0, 0, 4);
             Maids.kill(dead);
             ctx.check(listed(owner)).as("主人的末影腰包列表").isEqualTo(List.of(listed.getUUID()));
             ctx.check(EnderPocketService.openMaidInventory(owner, bare.getUUID())).as("打开没戴末影腰包的自有女仆").isFalse();
@@ -246,11 +254,15 @@ class EnderPocketTest {
     @Test
     void sessionExpires(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             ctx.check(openRemote(owner, maid)).as("建立远程会话").isTrue();
             Object session = session(owner);
+            if (session == null) {
+                throw ctx.fail("远程会话未建立");
+            }
             try {
                 var field = session.getClass().getDeclaredField("expiresAtNanos");
                 field.setAccessible(true);
@@ -278,9 +290,10 @@ class EnderPocketTest {
     /** 建立远程会话后发出主人的事件，会话不再解析到女仆。 */
     private static void ownerEventEndsSession(Stage ctx, String how,
                                               java.util.function.Function<ServerPlayer, PlayerEvent> event) {
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketOwner", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             ctx.check(openRemote(owner, maid)).as("建立远程会话").isTrue();
             ctx.check(EnderPocketService.resolveRemoteMaid(owner, maid.getId())).as(how + "前远程会话解析到的女仆").isSameAs(maid);
             NeoForge.EVENT_BUS.post(event.apply(owner));
@@ -293,9 +306,10 @@ class EnderPocketTest {
     @Test
     void openRequestsRateLimited(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketRate", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketRate", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             C2SEnderPocketOpenInventory request = new C2SEnderPocketOpenInventory(maid.getUUID());
             request.handle(owner);
             Object first = session(owner);
@@ -312,11 +326,16 @@ class EnderPocketTest {
     @Test
     void listCappedAt64(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
-        ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketMany", 0, 0, -3);
-            for (int i = 0; i < 70; i++) {
-                pocketMaid(ctx, owner, i % 10 - 5, 0, i / 10);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketMany", 0, 0, -3));
+        EntityMaid[] maids = ctx.get(() -> {
+            EntityMaid[] placed = new EntityMaid[70];
+            for (int i = 0; i < placed.length; i++) {
+                placed[i] = pocketMaid(ctx, owner, i % 10 - 5, 0, i / 10);
             }
+            return placed;
+        });
+        awaitListed(ctx, owner, maids);
+        ctx.run(() -> {
             List<EnderPocketService.EnderPocketMaidInfo> infos = EnderPocketService.getPlayerEnderPocketMaids(owner);
             ctx.check(infos.size()).as("服务端收集到的女仆数").isEqualTo(70);
             S2CEnderPocketMaidList list = roundTrip(ctx, S2CEnderPocketMaidList.STREAM_CODEC, new S2CEnderPocketMaidList(infos, false));
@@ -331,9 +350,10 @@ class EnderPocketTest {
     @Test
     void longNameKept(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketName", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketName", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             maid.setCustomName(Component.literal("名".repeat(100)));
             S2CEnderPocketMaidList list = roundTrip(ctx, S2CEnderPocketMaidList.STREAM_CODEC,
                     new S2CEnderPocketMaidList(EnderPocketService.getPlayerEnderPocketMaids(owner), false));
@@ -347,9 +367,10 @@ class EnderPocketTest {
     @Test
     void translatableNameStaysTranslatable(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketI18n", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketI18n", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             String key = "model.touhou_little_maid_spell.test_only.name";
             maid.setCustomName(Component.translatable(key));
             S2CEnderPocketMaidList list = roundTrip(ctx, S2CEnderPocketMaidList.STREAM_CODEC,
@@ -365,9 +386,10 @@ class EnderPocketTest {
     @Test
     void deepNameFlattened(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "TlmsPocketDeep", 0, 0, -3));
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, owner, 0, 0, 3));
+        awaitListed(ctx, owner, maid);
         ctx.run(() -> {
-            ServerPlayer owner = Owners.visitor(ctx, "TlmsPocketDeep", 0, 0, -3);
-            EntityMaid maid = pocketMaid(ctx, owner, 0, 0, 3);
             maid.setCustomName(nestedName(300));
             S2CEnderPocketMaidList list = roundTrip(ctx, S2CEnderPocketMaidList.STREAM_CODEC,
                     new S2CEnderPocketMaidList(EnderPocketService.getPlayerEnderPocketMaids(owner), false));
