@@ -6,6 +6,7 @@ import com.github.yimeng261.maidspell.client.EnderPocketClientConfig;
 import com.github.yimeng261.maidspell.compat.curios.CuriosCompat;
 import com.github.yimeng261.maidspell.compat.goety.GoetyCompatItems;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.spell_engine.MaidCastProcessSync;
 import com.github.yimeng261.maidspell.compat.touhou_little_maid.TouhouLittleMaidLegacyModelPackCleaner;
 import com.github.yimeng261.maidspell.compat.touhou_little_maid.TouhouLittleMaidModelPackInstaller;
 import com.github.yimeng261.maidspell.crafting.MaidSpellIngredientTypes;
@@ -92,6 +93,7 @@ public class MaidSpellMod {
         MaidSpellParticles.PARTICLES.register(modEventBus);
         MaidSpellEffects.register(modEventBus);
         MaidSpellEntities.register(modEventBus);
+        MaidCastProcessSync.register(modEventBus);
         IronsSpellbooksCompat.init(modEventBus);
         CuriosCompat.init();
         modEventBus.addListener(FragrantIngenuityBauble::onRegisterEffects);

@@ -158,6 +158,13 @@ license = "${mod_license}"
     side = "BOTH"
 
 [[dependencies."${mod_id}"]]
+    modId = "spell_engine"
+    type = "optional"
+    versionRange = "[1.10.9,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies."${mod_id}"]]
     modId = "enigmaticaddons"
     type = "optional"
     versionRange = "[0,)"

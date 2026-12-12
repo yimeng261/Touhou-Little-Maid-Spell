@@ -61,6 +61,17 @@
   Under the Spell Combat and Ranged Spell tasks, maids now wander around and look at nearby players when they have no
   target, and stop wandering to fight as soon as an enemy appears
 
+- 新增 Spell Engine 兼容（1.10.9 及以上），适用于 Wizards、Paladins & Priests 等以 Spell Engine 为前置的模组：女仆可使用主手、副手或背包里带法术的法杖、剑、法术书等物品，支持瞬发、吟唱与引导法术；蓄力法术、近战挥砍、射箭类与被动法术不会施放。施法不消耗符文与耐久；冷却取法术自带的冷却，自带冷却为 0 的法术按它的吟唱时长计冷却（与玩家读条一样计入女仆的急速属性），最短 1 秒。治疗与增益法术的受益者是女仆自己与主人，其他玩家不受益。女仆施法时有循环吟唱声与光束表现，GeckoLib 模型还会摆出吟唱姿势。女仆的法术不伤害主人与友军；法术黑名单配置同样适用于 Spell Engine 的法术 /
+  Added Spell Engine compatibility (1.10.9 or newer), covering Wizards, Paladins & Priests and other mods built on
+  Spell Engine: maids use staves, swords, spell books and other items that carry spells in their main hand, offhand
+  or backpack, and cast instant spells, spells with a cast time and channelled spells; charge-type spells, melee
+  swings, bow spells and passive spells are not cast. Casting spends no runes or durability; the cooldown is the
+  spell's own, and a spell whose own cooldown is 0 gets a cooldown equal to its cast time (shortened by the maid's
+  haste attribute, as the cast bar is for players), never shorter than 1 second. Healing and buff spells benefit the
+  maid herself and her owner, not other players. Maids play the looping cast sound and show beams while casting, and
+  GeckoLib models also take a casting pose. A maid's spells never damage her owner or allies; the spell blacklist
+  setting applies to Spell Engine spells as well
+
 ### 修复 / Bug Fixes
 
 - 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /

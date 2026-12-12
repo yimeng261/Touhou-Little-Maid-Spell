@@ -45,6 +45,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String FTB_QUESTS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ftbquests.";
     private static final String OMNIRA_MOD_ID = "omnira";
     private static final String OMNIRA_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.omnira.";
+    private static final String SPELL_ENGINE_MOD_ID = "spell_engine";
+    private static final String SPELL_ENGINE_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.spell_engine.";
     private static final String TRAVELER_TITLES_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.travelerstitles.";
     private static final String TRAVELER_TITLES_MOD_ID = "travelerstitles";
     private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
@@ -63,6 +65,7 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private boolean isFtbQuestsLoaded = false;
     private boolean isTravelerTitlesLoaded = false;
     private boolean isOmniraLoaded = false;
+    private boolean isSpellEngineLoaded = false;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -86,6 +89,7 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         isFtbQuestsLoaded = LoadingModList.get().getModFileById(FTB_QUESTS_MOD_ID) != null;
         isTravelerTitlesLoaded = LoadingModList.get().getModFileById(TRAVELER_TITLES_MOD_ID) != null;
         isOmniraLoaded = LoadingModList.get().getModFileById(OMNIRA_MOD_ID) != null;
+        isSpellEngineLoaded = LoadingModList.get().getModFileById(SPELL_ENGINE_MOD_ID) != null;
     }
 
     @Override
@@ -135,6 +139,9 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.startsWith(OMNIRA_MIXIN_PACKAGE)) {
             return isOmniraLoaded;
+        }
+        if (mixinClassName.startsWith(SPELL_ENGINE_MIXIN_PACKAGE)) {
+            return isSpellEngineLoaded;
         }
 
         // 其他 Mixin 正常加载

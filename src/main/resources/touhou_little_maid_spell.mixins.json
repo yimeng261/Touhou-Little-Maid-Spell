@@ -104,6 +104,8 @@
     "omnira.SpellEntityMixin",
     "psi.PieceSelectorNearbyMixin",
     "psi.PieceTrickAddMotionMixin",
+    "spell_engine.EntityMaidSpellCasterMixin",
+    "spell_engine.EntityRelationsMixin",
     "tlm.AbstractMaidContainerMixin",
     "tlm.AltarRecipeSerializerMixin",
     "tlm.EntityMaidBaubleReviveCleanupMixin",

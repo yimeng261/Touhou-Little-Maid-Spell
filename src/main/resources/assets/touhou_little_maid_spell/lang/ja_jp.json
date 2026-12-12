@@ -559,7 +559,7 @@
   "pack.touhou_little_maid_spell.legacy_textures.title": "東方リトルメイド：万法皆通の旧テクスチャ",
   "pack.touhou_little_maid_spell.legacy_textures.desc": "従来のアイテムテクスチャを使用する",
   "patchouli.touhou_little_maid.book.categories.wanfa_jietong.name": "万法皆通",
-  "patchouli.touhou_little_maid.book.categories.wanfa_jietong.description": "『東方リトルメイド：万法皆通』は、メイドが他のModの魔法を使えるようにするアドオンです。現在は Iron's Spells 'n Spellbooks、Goety、Ars Nouveau、Psi、SlashBlade: Resharped（特殊攻撃）、UsefulMagic の魔法を戦闘で使用できます。さらにメイド用の装飾品、自然生成される構造物、冒険要素も追加します。$(br2)注意：本Modで追加されるメイドの設定は本Mod内でのみ適用され、東方リトルメイド本体や他のアドオンの設定・見解を代表するものではありません。新しい設定は原作者 TartaricAcid 氏の確認と承認を得ています。本体の今後の更新と矛盾が生じた場合は、本体の設定が優先されます。",
+  "patchouli.touhou_little_maid.book.categories.wanfa_jietong.description": "『東方リトルメイド：万法皆通』は、メイドが他のModの魔法を使えるようにするアドオンです。現在は Iron's Spells 'n Spellbooks、Goety、Ars Nouveau、Psi、SlashBlade: Resharped（特殊攻撃）、UsefulMagic、Spell Engine 系列の Mod（Wizards、Paladins & Priests など Spell Engine を前提とする Mod）の魔法を戦闘で使用できます。さらにメイド用の装飾品、自然生成される構造物、冒険要素も追加します。$(br2)注意：本Modで追加されるメイドの設定は本Mod内でのみ適用され、東方リトルメイド本体や他のアドオンの設定・見解を代表するものではありません。新しい設定は原作者 TartaricAcid 氏の確認と承認を得ています。本体の今後の更新と矛盾が生じた場合は、本体の設定が優先されます。",
   "patchouli.touhou_little_maid.book.entries.wanfa_jietong.work_modes.name": "魔法の作業モード",
   "patchouli.touhou_little_maid.book.entries.wanfa_jietong.work_modes.pages.0.text": "本Modはメイドに「魔法戦闘」と「遠距離魔法」の二つの作業モードを追加します。$(br2)魔法戦闘：敵に接近し、近接攻撃をしながら魔法を使います。$(br2)遠距離魔法：敵と距離を保ち、攻撃をかわしながら魔法を使います。",
   "patchouli.touhou_little_maid.book.entries.wanfa_jietong.work_modes.pages.1.text": "新しい作業モードはどちらもメイドの作業モード一覧に表示されます。アイコンは上に示しています。",
