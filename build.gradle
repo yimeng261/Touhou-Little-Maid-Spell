@@ -344,6 +344,19 @@ dependencies {
     runtimeOnly("maven.modrinth:farmers-delight:${farmers_delight_version}")
     runtimeOnly("maven.modrinth:playeranimator:${playeranimator_version}")
     runtimeOnly("maven.modrinth:c2me-neoforge:${c2me_version}")
+    // Spell Engine：编译期只引用它与 Spell Power，其余是它和内容模组的运行时前置（Player Animator 与 Curios 上面已有）
+    compileOnly("maven.modrinth:spell-engine:${spell_engine_version}")
+    compileOnly("maven.modrinth:spell-power:${spell_power_version}")
+    runtimeOnly("maven.modrinth:spell-engine:${spell_engine_version}")
+    runtimeOnly("maven.modrinth:spell-power:${spell_power_version}")
+    runtimeOnly("maven.modrinth:cloth-config:${cloth_config_version}")
+    runtimeOnly("maven.modrinth:runes:${runes_version}")
+    runtimeOnly("maven.modrinth:bundle-api:${bundle_api_version}")
+    runtimeOnly("maven.modrinth:armor-model-api:${armor_model_api_version}")
+    runtimeOnly("maven.modrinth:structure-pool-api:${structure_pool_api_version}")
+    runtimeOnly("maven.modrinth:shield-api:${shield_api_version}")
+    runtimeOnly("maven.modrinth:wizards:${wizards_version}")
+    runtimeOnly("maven.modrinth:paladins-and-priests:${paladins_and_priests_version}")
     // 妖怪们的飨宴（妖怪们的归家 3.0.8 与农夫乐事 1.3 不兼容，开发环境换用它）；
     // 带 -PyhPort 时换成妖怪们的归家非官方移植版（两者含同名包，不能同时装）
     if (project.hasProperty('yhPort')) {
