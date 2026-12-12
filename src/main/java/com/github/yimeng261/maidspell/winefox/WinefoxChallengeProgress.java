@@ -39,7 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 星之魔女挑战的玩家进度：已击败、挑战进行中、常规胜利次数、专属胜利、是否听过星锚珍珠的教学、已缔结誓约、待发放的誓约信物。
+ * 星之魔女挑战的玩家进度：已击败、挑战进行中、常规胜利次数、专属胜利、是否听过星锚珍珠的教学、待发放的誓约信物。
  * 按 UUID 记在主世界存档里，挑战者离线或在别的维度时 Boss 也能记账和收尾。
  * 挑战中标记按 Boss 和维度记录：玩家不在 Boss 所在维度时不算挑战中，记录留到这只 Boss 收场时清除。
  */
@@ -67,8 +67,6 @@ public final class WinefoxChallengeProgress extends SavedData {
     private final Set<UUID> voidLessonSeen = new HashSet<>();
     /** 誓约魂符与蛋糕已经交出、但还没到手的玩家；延迟窗口内下线或停服，重登时补发。 */
     private final Set<UUID> pendingVowCharm = new HashSet<>();
-    /** 已经用归星与她缔结誓约的玩家；按玩家记，一位玩家缔约不影响其他玩家的仪式。 */
-    private final Set<UUID> vowSealed = new HashSet<>();
 
     private WinefoxChallengeProgress() {
     }
@@ -88,7 +86,6 @@ public final class WinefoxChallengeProgress extends SavedData {
         readUuids(tag.getList("SoloWins", Tag.TAG_INT_ARRAY), data.soloWins);
         readUuids(tag.getList("VoidLessonSeen", Tag.TAG_INT_ARRAY), data.voidLessonSeen);
         readUuids(tag.getList("PendingVowCharm", Tag.TAG_INT_ARRAY), data.pendingVowCharm);
-        readUuids(tag.getList("VowSealed", Tag.TAG_INT_ARRAY), data.vowSealed);
         for (Tag entry : tag.getList("Wins", Tag.TAG_COMPOUND)) {
             CompoundTag winEntry = (CompoundTag) entry;
             if (winEntry.contains("Id", Tag.TAG_INT_ARRAY)) {
@@ -145,19 +142,6 @@ public final class WinefoxChallengeProgress extends SavedData {
     public static void markVoidLessonSeen(MinecraftServer server, UUID playerId) {
         WinefoxChallengeProgress data = get(server);
         data.update(data.voidLessonSeen, playerId, true);
-    }
-
-    public static boolean hasSealedVow(MinecraftServer server, UUID playerId) {
-        return get(server).vowSealed.contains(playerId);
-    }
-
-    public static void markVowSealed(MinecraftServer server, UUID playerId) {
-        WinefoxChallengeProgress data = get(server);
-        data.update(data.vowSealed, playerId, true);
-    }
-
-    public static boolean hasPendingVowCharm(MinecraftServer server, UUID playerId) {
-        return get(server).pendingVowCharm.contains(playerId);
     }
 
     /** 记下待发放的誓约魂符与蛋糕，延迟发放前下线或停服也不会丢。 */
@@ -293,7 +277,6 @@ public final class WinefoxChallengeProgress extends SavedData {
         tag.put("SoloWins", writeUuids(this.soloWins));
         tag.put("VoidLessonSeen", writeUuids(this.voidLessonSeen));
         tag.put("PendingVowCharm", writeUuids(this.pendingVowCharm));
-        tag.put("VowSealed", writeUuids(this.vowSealed));
         ListTag winList = new ListTag();
         this.wins.forEach((playerId, count) -> {
             CompoundTag entry = new CompoundTag();

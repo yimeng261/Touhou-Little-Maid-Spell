@@ -137,8 +137,8 @@ class WinefoxProgressTest {
 
     private static void packet(Stage ctx) {
         for (WinefoxProgressMessage original : List.of(
-                new WinefoxProgressMessage(0, false, false), new WinefoxProgressMessage(2, false, false),
-                new WinefoxProgressMessage(3, true, false), new WinefoxProgressMessage(3, true, true))) {
+                new WinefoxProgressMessage(0, false), new WinefoxProgressMessage(2, false),
+                new WinefoxProgressMessage(3, true))) {
             ByteBuf buffer = Unpooled.buffer();
             WinefoxProgressMessage.STREAM_CODEC.encode(buffer, original);
             ctx.check(WinefoxProgressMessage.STREAM_CODEC.decode(buffer)).as("往返 " + original).isEqualTo(original);

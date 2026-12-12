@@ -37,7 +37,7 @@ import java.util.function.BiConsumer;
  * 网络消息处理器
  */
 public class NetworkHandler {
-    private static final String PROTOCOL_VERSION = "11";
+    private static final String PROTOCOL_VERSION = "12";
 
     public static void registerMessages(final RegisterPayloadHandlersEvent event) {
         final PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -109,7 +109,7 @@ public class NetworkHandler {
     }
 
     public static void handleWinefoxProgress(WinefoxProgressMessage packet, IPayloadContext context) {
-        WinefoxProgressClientCache.update(packet.wins(), packet.soloWin(), packet.vowSealed());
+        WinefoxProgressClientCache.update(packet.wins(), packet.soloWin());
     }
 
     public static void handleRetreatTransition(RetreatTransitionMessage packet, IPayloadContext context) {
