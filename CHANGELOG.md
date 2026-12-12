@@ -77,6 +77,13 @@
 - 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /
   Fixed maids failing to read Goety focus bags, and focus bag casting throwing errors, when Omnira is installed
 
+### 优化 / Improvements
+
+- 馥郁巧思与梦云水晶的效果黑名单、白名单默认值补上了 Spell Engine 系列模组的状态效果，原有条目保留；没有改动过的旧黑名单会自动补上 /
+  The default effect blacklists and whitelists of Fragrant Ingenuity and the Dreamcloud Crystal now also cover the
+  status effects of the Spell Engine family; existing entries are kept, and blacklists left at their old defaults are
+  updated automatically
+
 ### 升级说明 / Upgrade Notes
 
 - 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /
