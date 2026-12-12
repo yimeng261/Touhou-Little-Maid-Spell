@@ -23,7 +23,10 @@ public final class ChangelogExtractor {
             throw new UncheckedIOException("读取更新日志失败: " + changelogFile, e);
         }
 
-        String header = "## " + version;
+        // 更新日志的标题不带游戏版本后缀
+        int plusIndex = version.indexOf('+');
+        String baseVersion = plusIndex >= 0 ? version.substring(0, plusIndex) : version;
+        String header = "## " + baseVersion;
         boolean inSection = false;
         StringBuilder content = new StringBuilder();
         for (String line : lines) {

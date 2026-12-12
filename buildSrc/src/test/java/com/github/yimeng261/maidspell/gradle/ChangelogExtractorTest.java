@@ -29,6 +29,8 @@ class ChangelogExtractorTest {
 
         assertEquals("- 新增铁魔法 4.0 兼容\n- 修复若干问题",
                 ChangelogExtractor.extract(changelog.toFile(), "1.9.4-neoforge"));
+        assertEquals("- 新增铁魔法 4.0 兼容\n- 修复若干问题",
+                ChangelogExtractor.extract(changelog.toFile(), "1.9.4-neoforge+mc1.21.1"));
         assertEquals("9.9.9-neoforge",
                 ChangelogExtractor.extract(changelog.toFile(), "9.9.9-neoforge"));
     }
