@@ -89,11 +89,16 @@ class IronsDualCompatTest {
             ctx.check(Iss4Access.enabled()).as("铁魔法版本适配选择（期望 " + expectedIrons + ".x）")
                     .isEqualTo("4".equals(expectedIrons));
         }
-        EntityMaid maid = ctx.get(() -> Actors.stillMaid(ctx, 0, 0, 0));
+        EntityMaid maid = ctx.get(() -> {
+            EntityMaid m = Actors.stillMaid(ctx, 0, 0, 0);
+            m.setItemSlot(EquipmentSlot.MAINHAND, legacyBook(ctx, "firebolt"));
+            return m;
+        });
         Mob target = ctx.get(() -> Actors.spawn(ctx, "minecraft:husk", 6, 0, 0, true));
+        // 等女仆入世界延后调度的 initSpellBooks 跑完再施法，避免建档清空把起手施法打断。
+        ctx.ticks(2);
         float before = ctx.get(() -> {
             maid.setTarget(target);
-            maid.setItemSlot(EquipmentSlot.MAINHAND, legacyBook(ctx, "firebolt"));
             provider.handleItemStack(maid, maid.getMainHandItem(), true);
             provider.setTarget(maid, target);
             float hp = target.getHealth();
@@ -508,11 +513,16 @@ class IronsDualCompatTest {
     }
 
     private static MaidCase startMaidCast(Stage ctx, String spellName) {
+        EntityMaid maid = ctx.get(() -> {
+            EntityMaid m = Actors.stillMaid(ctx, 0, 0, 0);
+            m.setItemSlot(EquipmentSlot.MAINHAND, legacyBook(ctx, spellName));
+            return m;
+        });
+        Mob target = ctx.get(() -> invulnerableEnemy(ctx));
+        // 等女仆入世界延后调度的 initSpellBooks 跑完再起手，避免被入世初始化清空。
+        ctx.ticks(2);
         return ctx.get(() -> {
-            EntityMaid maid = Actors.stillMaid(ctx, 0, 0, 0);
-            Mob target = invulnerableEnemy(ctx);
             maid.setTarget(target);
-            maid.setItemSlot(EquipmentSlot.MAINHAND, legacyBook(ctx, spellName));
             var provider = SpellBookManager.getProvider(IRONS);
             provider.handleItemStack(maid, maid.getMainHandItem(), true);
             provider.setTarget(maid, target);
