@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.base;
 
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksRegistrations;
 import io.redspace.ironsspellbooks.IronsSpellbooks;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.entity.mobs.IAnimatedAttacker;
@@ -48,7 +48,7 @@ import java.util.List;
 import java.util.Objects;
 
 public abstract class AbstractSpellMeleeMob extends NeutralWizard implements IAnimatedAttacker {
-    private static final ResourceLocation CLAYMORE_ID = ResourceLocation.fromNamespaceAndPath(IronsSpellbooksCompat.MOD_ID, "claymore");
+    private static final ResourceLocation CLAYMORE_ID = ResourceLocation.fromNamespaceAndPath(IronsSpellbooksRegistrations.MOD_ID, "claymore");
 
     private RawAnimation animationToPlay = null;
     private final AnimationController<AbstractSpellMeleeMob> meleeController =

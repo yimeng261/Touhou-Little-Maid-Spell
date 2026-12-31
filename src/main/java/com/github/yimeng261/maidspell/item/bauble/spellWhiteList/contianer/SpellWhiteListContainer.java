@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.item.bauble.spellWhiteList.contianer;
 
-import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksDataBridge;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -66,7 +66,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
 
             if (clickType == ClickType.PICKUP || clickType == ClickType.QUICK_MOVE) {
                 if (button == 0) { // 左键点击
-                    if (!carriedItem.isEmpty() && ISpellContainer.isSpellContainer(carriedItem)) {
+                    if (!carriedItem.isEmpty() && IronsSpellbooksDataBridge.isContainer(carriedItem)) {
                         // 放入法术卷轴（不消耗原物品）
                         if (!slot.hasItem()) {
                             ItemStack copy = carriedItem.copy();
@@ -116,7 +116,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             } else {
                 // 从玩家背包移动到法术卷轴槽位
-                if (ISpellContainer.isSpellContainer(itemstack)) {
+                if (IronsSpellbooksDataBridge.isContainer(itemstack)) {
                     // 找到第一个空槽位
                     for (int i = 0; i < 27; i++) {
                         Slot targetSlot = this.slots.get(i);
@@ -167,7 +167,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             // 只允许放入铁魔法法术容器（卷轴）
-            return ISpellContainer.isSpellContainer(stack);
+            return IronsSpellbooksDataBridge.isContainer(stack);
         }
 
         @Override
@@ -175,4 +175,5 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
             return 1; // 每个槽位只能放一个卷轴
         }
     }
+
 }

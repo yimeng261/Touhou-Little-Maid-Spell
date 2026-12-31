@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.mixin;
 
+import com.github.yimeng261.maidspell.compat.IronsVersion;
 import net.neoforged.fml.loading.LoadingModList;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
@@ -24,6 +25,7 @@ import java.util.Set;
 public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String ISS_MOD_ID = "irons_spellbooks";
     private static final String ISS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.iss.";
+    private static final String ISS4_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.iss4.";
     private static final String ISS_ACCESSOR_PACKAGE = "com.github.yimeng261.maidspell.mixin.iss.accessor.";
     private static final String ENIGMATIC_ADDONS_MOD_ID = "enigmaticaddons";
     private static final String ENIGMATIC_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.enigmatic.";
@@ -46,7 +48,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
     private static final String TEST_PROBE_MIXIN_RESOURCE = "stagewright/CoremodRewriteFixtureMixin.class";
 
-    private boolean isIronsSpellbooksLoaded = false;
+    private boolean legacyIrons = false;
+    private boolean modernIrons;
     private boolean isTlmMagicAnimationSupported = false;
     private boolean isEnigmaticAddonsLoaded = false;
     private boolean isGoetyLoaded = false;
@@ -61,7 +64,10 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         // 检查 Iron's Spellbooks 模组是否已加载
-        isIronsSpellbooksLoaded = LoadingModList.get().getModFileById(ISS_MOD_ID) != null;
+        var irons = LoadingModList.get().getModFileById(ISS_MOD_ID);
+        modernIrons = irons != null && irons.getMods().stream().anyMatch(info ->
+                ISS_MOD_ID.equals(info.getModId()) && IronsVersion.usesSkillcasting(info.getVersion().toString()));
+        legacyIrons = irons != null && !modernIrons;
         try {
             Class.forName("com.github.tartaricacid.touhoulittlemaid.api.animation.IMagicCastingAnimationProvider");
             isTlmMagicAnimationSupported = true;
@@ -85,13 +91,16 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.startsWith(ISS4_MIXIN_PACKAGE)) {
+            return modernIrons && (!mixinClassName.endsWith(".MaidAnimationMixin") || isTlmMagicAnimationSupported);
+        }
         // iss.accessor 子包只需要 ISS 存在即可（不依赖 TLM 动画支持）
         if (mixinClassName.startsWith(ISS_ACCESSOR_PACKAGE)) {
-            return isIronsSpellbooksLoaded;
+            return legacyIrons;
         }
         // 如果是 iss 包下的 Mixin，需要检查 Iron's Spellbooks 模组是否存在
         if (mixinClassName.startsWith(ISS_MIXIN_PACKAGE)) {
-            return isIronsSpellbooksLoaded && isTlmMagicAnimationSupported;
+            return legacyIrons && isTlmMagicAnimationSupported;
         }
         if (mixinClassName.startsWith(ENIGMATIC_MIXIN_PACKAGE)) {
             return isEnigmaticAddonsLoaded;

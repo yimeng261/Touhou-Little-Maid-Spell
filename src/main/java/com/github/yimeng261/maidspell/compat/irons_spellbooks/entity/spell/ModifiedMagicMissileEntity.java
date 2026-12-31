@@ -65,10 +65,9 @@ public class ModifiedMagicMissileEntity extends BaseMagicProjectile {
         AbstractSpell damageSpell = damageSpellId == null
                 ? SpellRegistry.MAGIC_MISSILE_SPELL.get()
                 : SpellRegistry.getSpell(damageSpellId);
-        var damageSource = IronsPlatform.damageSource(damageSpell, level(), this, getOwner());
-        if (MagicShotgunSpell.SPELL_ID.equals(IronsPlatform.spellId(damageSpell))) {
-            damageSource.setIFrames(0);
-        }
+        var damageSource = MagicShotgunSpell.SPELL_ID.equals(IronsPlatform.spellId(damageSpell))
+                ? IronsPlatform.zeroIFramesDamageSource(damageSpell, level(), this, getOwner())
+                : IronsPlatform.damageSource(damageSpell, level(), this, getOwner());
         DamageSources.applyDamage(hitResult.getEntity(), getDamage(), damageSource);
         discard();
     }

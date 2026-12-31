@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.effect;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
@@ -77,7 +78,8 @@ public final class StaranchorStunEffect extends MobEffect {
         entity.hurtMarked = true;
         if (entity instanceof Mob mob) mob.getNavigation().stop();
         if (IronsSpellbooksCompat.isLoaded()) {
-            StaranchorStunSpellInterrupt.interrupt(entity);
+            if (Iss4Access.enabled()) Iss4Access.get().interrupt(entity);
+            else StaranchorStunSpellInterrupt.interrupt(entity);
         }
         if (entity instanceof EntityMaid maid) {
             SpellBookManager.getOrCreateManager(maid).stopAllCasting(maid);

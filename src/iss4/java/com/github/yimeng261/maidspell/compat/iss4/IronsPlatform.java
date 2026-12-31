@@ -3,7 +3,6 @@ package com.github.yimeng261.maidspell.compat.iss4;
 import com.github.yimeng261.maidspell.compat.iss4.spell.ModifiedStarfallSpell;
 import io.redspace.ironsspellbooks.config.spell_config.SpellConfigManager;
 import io.redspace.ironsspellbooks.config.spell_config.SpellConfigParameter;
-import io.redspace.ironsspellbooks.damage.SpellDamageSource;
 import io.redspace.ironsspellbooks.entity.mobs.abstract_spell_casting_mob.AbstractSpellCastingMob;
 import io.redspace.ironsspellbooks.entity.spells.comet.Comet;
 import io.redspace.ironsspellbooks.item.spell_containers.ScrollContainer;
@@ -17,6 +16,7 @@ import io.redspace.skillcasting.summon.SummonHelper;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -41,8 +41,12 @@ public final class IronsPlatform {
         return SkillcastingAttributes.CASTING_MOVESPEED;
     }
 
-    public static SpellDamageSource damageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
+    public static DamageSource damageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
         return spell.getDamageSource(level, projectile, caster);
+    }
+
+    public static DamageSource zeroIFramesDamageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
+        return spell.getDamageSource(level, projectile, caster).setIFrames(0);
     }
 
     public static ResourceLocation spellId(AbstractSpell spell) {

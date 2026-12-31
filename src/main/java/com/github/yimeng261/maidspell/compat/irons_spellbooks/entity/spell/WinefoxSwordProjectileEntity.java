@@ -240,8 +240,7 @@ public class WinefoxSwordProjectileEntity extends BaseMagicProjectile
         }
 
         DamageSources.applyDamage(livingEntity, getDamage(),
-                IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SWORD_PRISON.get(), level(), this, getOwner())
-                        .setIFrames(0));
+                IronsPlatform.zeroIFramesDamageSource(IronsSpellbooksCompatSpells.SWORD_PRISON.get(), level(), this, getOwner()));
         livingEntity.addEffect(new MobEffectInstance(
                 MobEffects.MOVEMENT_SLOWDOWN, 8, 1, false, true, true));
         if (isPlanted()) {

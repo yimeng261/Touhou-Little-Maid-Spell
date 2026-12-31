@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.compat.jei;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.client.overlay.HudExclusionAreas;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
@@ -28,7 +29,8 @@ public final class MaidSpellJeiPlugin implements IModPlugin {
         if (IronsSpellbooksCompat.isLoaded()) {
             var ingredients = jeiRuntime.getIngredientManager();
             var hidden = ingredients.getAllIngredients(VanillaTypes.ITEM_STACK).stream()
-                    .filter(PalmBlackHoleScrollVisibility::isHiddenScroll)
+                    .filter(stack -> Iss4Access.enabled() ? Iss4Access.get().hiddenScroll(stack)
+                            : PalmBlackHoleScrollVisibility.isHiddenScroll(stack))
                     .toList();
             if (!hidden.isEmpty()) ingredients.removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, hidden);
         }

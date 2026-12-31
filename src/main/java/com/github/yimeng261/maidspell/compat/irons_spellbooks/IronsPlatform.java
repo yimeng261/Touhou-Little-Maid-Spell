@@ -7,13 +7,13 @@ import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
 import io.redspace.ironsspellbooks.damage.DamageSources;
-import io.redspace.ironsspellbooks.damage.SpellDamageSource;
 import io.redspace.ironsspellbooks.entity.mobs.IMagicSummon;
 import io.redspace.ironsspellbooks.entity.mobs.abstract_spell_casting_mob.AbstractSpellCastingMob;
 import io.redspace.ironsspellbooks.entity.spells.comet.Comet;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -39,8 +39,12 @@ public final class IronsPlatform {
         return AttributeRegistry.CASTING_MOVESPEED;
     }
 
-    public static SpellDamageSource damageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
+    public static DamageSource damageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
         return spell.getDamageSource(projectile, caster);
+    }
+
+    public static DamageSource zeroIFramesDamageSource(AbstractSpell spell, Level level, Entity projectile, @Nullable Entity caster) {
+        return spell.getDamageSource(projectile, caster).setIFrames(0);
     }
 
     public static ResourceLocation spellId(AbstractSpell spell) {

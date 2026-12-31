@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.compat;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.MaidSpellAllies;
 import com.github.yimeng261.maidspell.compat.goety.GoetyMinionOwners;
@@ -16,7 +17,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.scores.Team;
 import net.neoforged.fml.ModList;
 import org.slf4j.Logger;
-
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -326,6 +326,10 @@ public final class MaidSpellAllyResolver {
     /** 按表序取第一个非空的主人；某张表给出空值时交给下一张 */
     @Nullable
     private static Entity getBridgedOwner(Entity entity) {
+        if (Iss4Access.enabled()) {
+            Entity owner = Iss4Access.get().summonOwner(entity);
+            if (owner != null) return owner;
+        }
         for (BridgedGetter bridged : bridgedGetters(entity.getClass())) {
             if (!bridged.bridge().enabled) {
                 continue;
@@ -464,6 +468,7 @@ public final class MaidSpellAllyResolver {
     }
 
     private static boolean couldHaveOwner(Entity entity) {
+        if (Iss4Access.enabled() && Iss4Access.get().isSummon(entity)) return true;
         return OWNER_CAPABLE_CACHE.computeIfAbsent(entity.getClass(), MaidSpellAllyResolver::checkOwnerCapable);
     }
 
@@ -498,7 +503,7 @@ public final class MaidSpellAllyResolver {
         IRONS("irons_spellbooks", "铁魔法的召唤物和法术实体") {
             @Override
             EntityOwnerGetter<?> find(Class<?> type) {
-                return IronsSpellEntityOwners.getterFor(type);
+                return Iss4Access.enabled() ? null : IronsSpellEntityOwners.getterFor(type);
             }
         },
         GOETY_MINIONS("goety", "Goety 的仆从") {

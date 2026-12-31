@@ -1,12 +1,15 @@
 package com.github.yimeng261.maidspell.item;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import com.github.yimeng261.maidspell.MaidSpellMod;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatItems;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -19,6 +22,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * 两个页签始终注册，但只有在铁魔法模组存在时才显示相关物品。
  */
 public class MaidSpellCreativeTab {
+
+    private static Item ironsItem(String path) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, path));
+    }
 
     private static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
         DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "touhou_little_maid_spell");
@@ -86,9 +93,9 @@ public class MaidSpellCreativeTab {
 
                 // 武器与装备
                 if (ironsSpellbooks) {
-                    output.accept(IronsSpellbooksCompatItems.STAR_SHADOW_LONGSWORD.get());
-                    output.accept(IronsSpellbooksCompatItems.STAR_SHADOW_STAFF.get());
-                    output.accept(IronsSpellbooksCompatItems.STAR_WITCH_HAT.get());
+                    output.accept(ironsItem("star_shadow_longsword"));
+                    output.accept(ironsItem("star_shadow_staff"));
+                    output.accept(ironsItem("star_witch_hat"));
                     output.accept(MaidSpellItems.STARGLINT_DAGGER.get());
 
                     // 材料与道具
@@ -116,12 +123,12 @@ public class MaidSpellCreativeTab {
 
                 // 怪物蛋
                 if (ironsSpellbooks) {
-                    output.accept(IronsSpellbooksCompatItems.MAGICAL_WINEFOX_BOSS_SPAWN_EGG.get());
-                    output.accept(IronsSpellbooksCompatItems.CORRUPTED_KNIGHT_SPAWN_EGG.get());
-                    output.accept(IronsSpellbooksCompatItems.SHADOW_ASSASSIN_SPAWN_EGG.get());
-                    output.accept(IronsSpellbooksCompatItems.ELF_TEMPLAR_SPAWN_EGG.get());
-                    output.accept(IronsSpellbooksCompatItems.HOLY_CONSTRUCT_SPAWN_EGG.get());
-                    output.accept(IronsSpellbooksCompatItems.GUARDIAN_WITCH_SPAWN_EGG.get());
+                    output.accept(ironsItem("stellar_witch_spawn_egg"));
+                    output.accept(ironsItem("corrupted_knight_spawn_egg"));
+                    output.accept(ironsItem("shadow_assassin_spawn_egg"));
+                    output.accept(ironsItem("elf_templar_spawn_egg"));
+                    output.accept(ironsItem("holy_construct_spawn_egg"));
+                    output.accept(ironsItem("astro_mancer_spawn_egg"));
                 }
             })
             .build());

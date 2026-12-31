@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.network;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.yimeng261.maidspell.client.RetreatTransitionClient;
 import com.github.yimeng261.maidspell.client.winefox.WinefoxProgressClientCache;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.WinefoxSeatedAmbienceController;
@@ -99,7 +100,8 @@ public class NetworkHandler {
     }
 
     public static void handleWinefoxStructureMusic(WinefoxStructureMusicMessage packet, IPayloadContext context) {
-        WinefoxSeatedAmbienceController.setInsideStellarEndshore(packet.insideStructure());
+        if (Iss4Access.enabled()) Iss4Access.get().client().ambience(packet.insideStructure());
+        else WinefoxSeatedAmbienceController.setInsideStellarEndshore(packet.insideStructure());
     }
 
     public static void handleTravelerTitlesStructure(TravelerTitlesStructureMessage packet, IPayloadContext context) {
