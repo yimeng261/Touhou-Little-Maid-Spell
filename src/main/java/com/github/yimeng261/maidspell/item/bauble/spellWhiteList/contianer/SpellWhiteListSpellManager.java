@@ -1,13 +1,12 @@
 package com.github.yimeng261.maidspell.item.bauble.spellWhiteList.contianer;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksDataBridge;
 import com.github.yimeng261.maidspell.item.MaidSpellDataComponents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
-import io.redspace.ironsspellbooks.api.spells.SpellSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -116,17 +115,7 @@ public class SpellWhiteListSpellManager {
 
         for (int i = 0; i < scrollHandler.getSlots(); i++) {
             ItemStack stack = scrollHandler.getStackInSlot(i);
-            if (!stack.isEmpty() && ISpellContainer.isSpellContainer(stack)) {
-                ISpellContainer container = ISpellContainer.get(stack);
-                if (!container.isEmpty()) {
-                    SpellSlot[] scrollSpells = container.getAllSpells();
-                    for (SpellSlot spellSlot : scrollSpells) {
-                        if (spellSlot != null && spellSlot.getSpell() != null) {
-                            spellIds.add(spellSlot.getSpell().getSpellId());
-                        }
-                    }
-                }
-            }
+            IronsSpellbooksDataBridge.collectSpellIds(stack, spellIds);
         }
 
         return spellIds;

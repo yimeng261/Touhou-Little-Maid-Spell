@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.debug;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.RetreatManager;
@@ -62,7 +63,9 @@ public class MaidSpellCommand {
 
         // 女仆施法命令
         // /maidspell iron_cast <targets> <spell_id> [level]
-        if (IronsSpellbooksCompat.isLoaded()) {
+        if (Iss4Access.enabled()) {
+            Iss4Access.get().commands(dispatcher, root);
+        } else if (IronsSpellbooksCompat.isLoaded()) {
             WinefoxLifecycleCommand.register(dispatcher);
             root.then(Commands.literal("iron_cast")
                     .then(Commands.argument("targets", EntityArgument.entities())

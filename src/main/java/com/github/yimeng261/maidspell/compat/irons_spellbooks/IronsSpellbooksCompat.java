@@ -37,6 +37,7 @@ public final class IronsSpellbooksCompat {
     }
 
     public static void init(IEventBus eventBus) {
+        if (Iss4Access.enabled()) { Iss4Access.get().init(eventBus); return; }
         if (!isLoaded()) {
             return;
         }
@@ -58,6 +59,7 @@ public final class IronsSpellbooksCompat {
     }
 
     public static void initClientSetup() {
+        if (Iss4Access.enabled()) { Iss4Access.get().client().setup(); return; }
         if (!isLoaded()) {
             return;
         }
@@ -65,6 +67,7 @@ public final class IronsSpellbooksCompat {
     }
 
     public static void initClient(EntityRenderersEvent.RegisterRenderers event) {
+        if (Iss4Access.enabled()) { Iss4Access.get().client().renderers(event); return; }
         if (!isLoaded()) {
             return;
         }
@@ -78,6 +81,7 @@ public final class IronsSpellbooksCompat {
      * 而它们的父类来自铁魔法。
      */
     public static void initClientModels(ModelEvent.RegisterAdditional event) {
+        if (Iss4Access.enabled()) { Iss4Access.get().client().models(event); return; }
         if (!isLoaded()) {
             return;
         }
@@ -87,6 +91,7 @@ public final class IronsSpellbooksCompat {
     }
 
     public static void initClientExtensions(RegisterClientExtensionsEvent event) {
+        if (Iss4Access.enabled()) { Iss4Access.get().client().extensions(event); return; }
         if (!isLoaded()) {
             return;
         }

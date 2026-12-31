@@ -217,6 +217,57 @@ def extractYhPortLibs = tasks.register('extractYhPortLibs', Sync) {
     into layout.buildDirectory.dir('yh-port-libs')
 }
 
+// Keep 3.x and 4.x off each other's compile classpaths. The modern adapter is
+// referenced by name from main so missing optional dependencies never link it.
+configurations { iss4Api }
+sourceSets {
+    iss4 {
+        compileClasspath = sourceSets.main.output + configurations.iss4Api +
+                sourceSets.main.compileClasspath.filter { !it.name.startsWith('irons_spellbooks-') }
+    }
+}
+// Shared renderers, AI and mixins reference the concrete mob types of their own
+// integration. Compile the unchanged sources in both namespaces, never ship two
+// copies of the same binary name. Version-specific files take precedence.
+def rootPackage = 'com/github/yimeng261/maidspell'
+def modernRoot = file("src/iss4/java/$rootPackage")
+def modernOverrides = fileTree(modernRoot).matching { include '**/*.java' }.files.collect {
+    modernRoot.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+            .replace('compat/iss4/', 'compat/irons_spellbooks/').replace('mixin/iss4/', 'mixin/iss/')
+}
+def sharedIss4 = tasks.register('generateIss4Shared', Sync) {
+    from("src/main/java/$rootPackage") {
+        include 'compat/irons_spellbooks/**/*.java', 'mixin/iss/**/*.java'
+        exclude modernOverrides
+        exclude '**/IronsSpellEntityOwners.java', '**/IronsSpellbooksDataBridge.java', '**/Iss4Access.java',
+                '**/SyncedSpellDataMixin.java', '**/ClientMagicDataMixin.java', '**/PlayerRecastsAccessor.java',
+                '**/MagicDataAccessor.java', '**/MobRecasts.java',
+                '**/MaidEntityAnimateStateMixin.java', '**/UtilsMixin.java'
+        eachFile { details ->
+            details.path = rootPackage + '/' + details.path.replace('compat/irons_spellbooks/', 'compat/iss4/').replace('mixin/iss/', 'mixin/iss4/')
+        }
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            line.replace('maidspell.compat.irons_spellbooks', 'maidspell.compat.iss4')
+                .replace('maidspell.mixin.iss.', 'maidspell.mixin.iss4.')
+                .replace('maidspell.mixin.iss;', 'maidspell.mixin.iss4;')
+                .replace('maidspell/compat/irons_spellbooks/', 'maidspell/compat/iss4/')
+                .replace('maidspell/mixin/iss/', 'maidspell/mixin/iss4/')
+                .replace('io.redspace.ironsspellbooks.api.registry.', 'io.redspace.ironsspellbooks.registries.')
+                .replace('io.redspace.ironsspellbooks.api.spells.AbstractSpell', 'io.redspace.ironsspellbooks.spells.AbstractSpell')
+                .replace('io.redspace.ironsspellbooks.api.util.Utils', 'io.redspace.ironsspellbooks.util.Utils')
+                .replace('io.redspace.ironsspellbooks.entity.mobs.IAnimatedAttacker', 'io.redspace.skillcasting.animation.IAnimatedAttacker')
+                .replace('io.redspace.ironsspellbooks.entity.mobs.goals.melee.AttackAnimationData', 'io.redspace.skillcasting.animation.AttackAnimationData')
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/iss4')
+    includeEmptyDirs = false
+}
+sourceSets.iss4.java.srcDir(sharedIss4)
+neoForge.mods.named(mod_id) { sourceSet(sourceSets.iss4) }
+tasks.named('jar') { from(sourceSets.iss4.output) }
+tasks.named('sourcesJar') { from(sourceSets.iss4.allSource) }
+
 dependencies {
     // hurt 头部插桩 coremod：发布时嵌套进主 jar；开发运行时放在类路径上，由 FML 按 jar 清单识别为 LIBRARY
     jarJar(project(':')) {
@@ -229,8 +280,15 @@ dependencies {
         exclude group: "maven.modrinth", module: "sodium"
         exclude group: "maven.modrinth", module: "embeddium"
     }
-    // Iron 的法术与魔导书
-    implementation("io.redspace:irons_spellbooks:${minecraft_version}-${irons_spells_version}")
+    // Both integrations are packaged. The development runtime chooses exactly one API.
+    compileOnly("io.redspace:irons_spellbooks:$minecraft_version-$irons_spells_version")
+    iss4Api("io.redspace:irons_spellbooks:$minecraft_version-$irons4_version")
+    iss4Api("io.redspace:skillcasting:$minecraft_version-$skillcasting_version")
+    if (providers.gradleProperty("runIrons4").isPresent()) {
+        runtimeOnly files(configurations.iss4Api)
+    } else {
+        runtimeOnly("io.redspace:irons_spellbooks:$minecraft_version-$irons_spells_version")
+    }
     // Iron's Lib
     implementation("maven.modrinth:irons-lib:${minecraft_version}-${irons_lib_version}")
     // 新生魔艺

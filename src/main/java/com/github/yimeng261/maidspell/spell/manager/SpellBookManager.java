@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.spell.manager;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
@@ -111,7 +112,9 @@ public class SpellBookManager {
     private static void initializeProviderFactories() {
         LOGGER.info("Initializing spell book provider factories...");
 
-        registerProviderFactory("irons_spellbooks", "IronsSpellbooksProvider", "com.github.yimeng261.maidspell.spell.providers.IronsSpellbooksProvider");
+        registerProviderFactory("irons_spellbooks", "IronsSpellbooksProvider", Iss4Access.enabled()
+                ? "com.github.yimeng261.maidspell.compat.iss4.MaidCasting"
+                : "com.github.yimeng261.maidspell.spell.providers.IronsSpellbooksProvider");
         registerProviderFactory("ars_nouveau", "ArsNouveauProvider", "com.github.yimeng261.maidspell.spell.providers.ArsNouveauProvider");
         registerProviderFactory("psi", "PsiProvider", "com.github.yimeng261.maidspell.spell.providers.PsiProvider");
         registerProviderFactory("goety", "GoetyProvider", "com.github.yimeng261.maidspell.spell.providers.GoetyProvider");

@@ -2,27 +2,63 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.spell.data.MaidIronsSpellData;
+import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 
-/**
- * ISS 数据桥接类，隔离对 MaidIronsSpellData 的直接引用。
- * <p>
- * 本类只在 Iron's Spellbooks 已加载时才会被访问（由调用方通过 ModList 守卫），
- * 因此不会在 ISS 缺失时触发 NoClassDefFoundError。
- */
+import java.util.List;
+
+/** Common lookups. Only the selected adapter may touch the version-specific spell container. */
 public final class IronsSpellbooksDataBridge {
 
     private IronsSpellbooksDataBridge() {
     }
 
+    public static boolean isContainer(ItemStack stack) {
+        if (stack.isEmpty() || !IronsSpellbooksCompat.isLoaded()) return false;
+        return Iss4Access.enabled() ? Iss4Access.get().hasSpells(stack) : Legacy.isContainer(stack);
+    }
+
+    public static void collectSpellIds(ItemStack stack, List<String> ids) {
+        if (stack.isEmpty() || !IronsSpellbooksCompat.isLoaded()) return;
+        if (Iss4Access.enabled()) Iss4Access.get().collectIds(stack, ids);
+        else Legacy.collectSpellIds(stack, ids);
+    }
+
+    private static final class Legacy {
+        static boolean isContainer(ItemStack stack) {
+            return ISpellContainer.isSpellContainer(stack);
+        }
+
+        static void collectSpellIds(ItemStack stack, List<String> ids) {
+            if (!isContainer(stack)) return;
+            var container = ISpellContainer.get(stack);
+            if (container == null || container.isEmpty()) return;
+            for (var slot : container.getAllSpells()) {
+                if (slot != null && slot.getSpell() != null) ids.add(slot.getSpell().getSpellId());
+            }
+        }
+
+        static LivingEntity originalTarget(EntityMaid maid) {
+            return MaidIronsSpellData.getOrCreate(maid).getOriginTarget();
+        }
+
+        static boolean isOwnerCast(EntityMaid maid) {
+            MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
+            LivingEntity originTarget = data.getOriginTarget();
+            return data.isCastingAtOwner() && originTarget != null && originTarget != maid.getOwner();
+        }
+    }
+
     public static LivingEntity getOriginTarget(EntityMaid maid) {
-        MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
-        return data.getOriginTarget();
+        return Iss4Access.enabled() ? Iss4Access.get().originalTarget(maid) : Legacy.originalTarget(maid);
     }
 
     public static boolean isSpecialOwnerCastCase(EntityMaid maid) {
-        MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
-        LivingEntity originTarget = data.getOriginTarget();
-        return data.isCastingAtOwner() && originTarget != null && originTarget != maid.getOwner();
+        if (Iss4Access.enabled()) {
+            var original = getOriginTarget(maid);
+            return original != null && original != maid.getOwner();
+        }
+        return Legacy.isOwnerCast(maid);
     }
 }
