@@ -1,16 +1,15 @@
 package com.github.yimeng261.maidspell.compat.iss4;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
-import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.IMaidSpellData;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.api.MaidSpellHooks;
 import com.github.yimeng261.maidspell.api.SpellWhiteListApi;
+import com.github.yimeng261.maidspell.compat.IronsSpellBlacklist;
 import com.github.yimeng261.maidspell.compat.iss4.entity.winefox.MagicalWinefoxBossEntity;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
-import com.github.yimeng261.maidspell.utils.IdMatcher;
 import io.redspace.ironsspellbooks.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.spells.ender.TeleportSpell;
 import io.redspace.skillcasting.cast.*;
@@ -42,8 +41,6 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
     private static final Set<String> SUMMONS = Set.of("irons_spellbooks:raise_dead", "irons_spellbooks:summon_swords",
             "irons_spellbooks:summon_horse", "irons_spellbooks:summon_vex", "irons_spellbooks:summon_polar_bear");
     private static final String PORTAL = "irons_spellbooks:portal";
-    private List<String> blacklistSource;
-    private IdMatcher blacklist = IdMatcher.empty();
 
     public record Choice(Holder<AbstractSkill> skill, int level, CastSource source, int slot) {
         String id() { return skill.value().getSkillId().toString(); }
@@ -110,14 +107,13 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
 
     @Override protected List<Choice> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
         List<Choice> out = new ArrayList<>();
-        var data = getData(maid);
+        var data = getExistingData(maid);
+        if (data == null) return out;
         var curios = new IdentityHashMap<ItemStack, String>();
         if (ModList.get().isLoaded("curios")) {
             CuriosApi.getCuriosInventory(maid).ifPresent(inv -> inv.findCurios(SpellItems::hasSpells).forEach(found -> {
                 var slot = found.slotContext();
                 curios.put(found.stack(), slot.identifier() + "/" + slot.index());
-                // 从存档加载的女仆可能未触发 Curio 变更事件，在此补登记。
-                data.addSpellBook(found.stack(), maid);
             }));
         }
         for (var stack : data.getSpellBooks()) {
@@ -128,19 +124,19 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
         return out;
     }
 
-    // 基类在背包为空时会提前返回，覆盖以允许仅在饰品栏佩戴法术书的女仆施法。
+    // SpellBookManager 已统一登记背包与饰品栏法术书，此处仅额外守卫上游正在施法的状态。
     @Override public void castSpell(EntityMaid maid) {
-        if (!maid.level().isClientSide && !isCasting(maid) && (!SkillcastingData.has(maid) || !SkillcastingData.get(maid).isCasting())) initiateCasting(maid);
+        if (!maid.level().isClientSide && (!SkillcastingData.has(maid) || !SkillcastingData.get(maid).isCasting())) {
+            super.castSpell(maid);
+        }
     }
 
     @Override protected void initiateCasting(EntityMaid maid) {
-        Data data = getData(maid);
-        if (blacklistSource != Config.ironsSpellBlacklist) {
-            blacklistSource = Config.ironsSpellBlacklist;
-            blacklist = IdMatcher.from(blacklistSource);
-        }
+        Data data = getExistingData(maid);
+        if (data == null) return;
         var choices = collectSpellFromAvailableSpellBooks(maid);
         if (choices.isEmpty()) return;
+        var blacklist = IronsSpellBlacklist.matcher();
         var skills = SkillcastingData.get(maid);
         choices.removeIf(c -> !((AbstractSpell) c.skill().value()).isEnabled() || blacklist.matches(c.id()) || data.isSpellOnCooldown(c.id())
                 || skills.cooldowns().isOnCooldown(c.skill()) || skills.recasts().hasRecast(c.skill()));

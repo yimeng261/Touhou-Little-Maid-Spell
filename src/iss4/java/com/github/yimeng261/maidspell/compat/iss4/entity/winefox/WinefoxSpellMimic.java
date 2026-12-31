@@ -40,6 +40,9 @@ final class WinefoxSpellMimic {
                             && player.getUUID().equals(maid.getOwnerUUID()))
                     .forEach(maid -> collectMaidSpells(maid, spells));
         }
+        spells.removeIf(data -> data == null
+                || !(data.getSkill() instanceof AbstractSpell spell)
+                || !WinefoxBossSpells.canMimicSpell(spell));
         if (spells.isEmpty()) {
             return;
         }
