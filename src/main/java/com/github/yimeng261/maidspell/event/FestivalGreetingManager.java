@@ -3,11 +3,13 @@ package com.github.yimeng261.maidspell.event;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,26 +21,18 @@ public class FestivalGreetingManager {
     /**
      * 节日定义类
      */
-    private static class Festival {
-        final String id;
-        final Month month;
-        final int day;
-        final String title;
-        final String subtitle;
-        final String message;
-        final ChatFormatting titleColor;
-        final ChatFormatting messageColor;
-
+    private record Festival(String id, Month month, int day, String title, String subtitle,
+                            ChatFormatting titleColor, List<Component> lines) {
         Festival(String id, Month month, int day, String title, String subtitle,
                  String message, ChatFormatting titleColor, ChatFormatting messageColor) {
-            this.id = id;
-            this.month = month;
-            this.day = day;
-            this.title = title;
-            this.subtitle = subtitle;
-            this.message = message;
-            this.titleColor = titleColor;
-            this.messageColor = messageColor;
+            this(id, month, day, title, subtitle, titleColor, List.of(
+                    Component.literal(message).withStyle(messageColor),
+                    Component.empty(),
+                    Component.literal("—— ").withStyle(ChatFormatting.GRAY)
+                            .append(Component.literal("万法皆通制作组")
+                                    .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                            .append(Component.literal(" 敬上").withStyle(ChatFormatting.GRAY))
+            ));
         }
 
         boolean isToday(LocalDate date) {
@@ -50,6 +44,24 @@ public class FestivalGreetingManager {
     private static final Map<String, Festival> FESTIVALS = new HashMap<>();
 
     static {
+        // 元旦 - 1月1日
+        Component members = Component.literal("梦云喵、星海、加达尔、二花喵、Heys、phoebe、积雨云、Sunny boy");
+        Component team = Component.literal("万法皆通开发组")
+                .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD, ChatFormatting.UNDERLINE)
+                .withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, members)));
+        FESTIVALS.put("new_year", new Festival(
+                "new_year",
+                Month.JANUARY, 1,
+                "元旦·一元复始",
+                "万象更新",
+                ChatFormatting.GOLD,
+                List.of(Component.literal("新的一年，愿你在方块世界里万法皆通，在方块世界外万事顺遂")
+                        .withStyle(ChatFormatting.YELLOW)
+                        .append(Component.literal("——by ").withStyle(ChatFormatting.GRAY))
+                        .append(team)
+                        .append(Component.literal("&最可爱的shion").withStyle(ChatFormatting.LIGHT_PURPLE)))
+        ));
+
         // 大年初一 - 2月17日（从2026年开始）
         FESTIVALS.put("lunar_new_year_day1", new Festival(
                 "lunar_new_year_day1",
@@ -155,20 +167,8 @@ public class FestivalGreetingManager {
         // 发送空行
         player.sendSystemMessage(Component.literal(""));
 
-        // 发送祝福消息
-        player.sendSystemMessage(Component.literal(festival.message)
-                .withStyle(festival.messageColor));
-
-        // 发送空行
-        player.sendSystemMessage(Component.literal(""));
-
-        // 发送制作组署名
-        player.sendSystemMessage(Component.literal("—— ")
-                .withStyle(ChatFormatting.GRAY)
-                .append(Component.literal("万法皆通制作组")
-                        .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
-                .append(Component.literal(" 敬上")
-                        .withStyle(ChatFormatting.GRAY)));
+        // 发送祝福正文和署名
+        festival.lines.forEach(player::sendSystemMessage);
 
         // 发送装饰线
         player.sendSystemMessage(Component.literal("═══════════════════════════════════")
