@@ -467,6 +467,14 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
         AbstractSpell spell = spellData.getSpell();
         try {
+            // The first release already ran onServerCastComplete. Replay just the
+            // instant animation, leaving the stored recast and cast data untouched.
+            if (spell.getCastType() == CastType.INSTANT) {
+                var synced = data.getMagicData().getSyncedData();
+                var slot = synced.getCastingEquipmentSlot();
+                synced.setIsCasting(true, spell.getSpellId(), spellData.getLevel(), slot);
+                synced.setIsCasting(false, "", 0, slot);
+            }
             invokeSpellOnCast(maid, data, spellData, session.getCastSource());
             int remaining = session.consumeRecast();
             if (remaining <= 0 || !data.getMagicData().getPlayerRecasts().hasRecastForSpell(spell.getSpellId())) {

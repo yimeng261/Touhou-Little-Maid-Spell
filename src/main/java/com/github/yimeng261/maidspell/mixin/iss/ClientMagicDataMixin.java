@@ -1,5 +1,7 @@
 package com.github.yimeng261.maidspell.mixin.iss;
 
+import com.github.tartaricacid.touhoulittlemaid.api.animation.IMagicCastingState;
+import com.github.yimeng261.maidspell.client.animation.InstantCastAnimation;
 import com.github.yimeng261.maidspell.client.animation.MagicCastingAnimateState;
 import com.github.yimeng261.maidspell.client.spell.CastingAnimateStateAccessor;
 import io.redspace.ironsspellbooks.capabilities.magic.SyncedSpellData;
@@ -36,6 +38,13 @@ public class ClientMagicDataMixin {
                 MagicCastingAnimateState magicCastingAnimateState = animateStateAccessor.maidspell$getCastingAnimateState();
                 if (magicCastingAnimateState != null) {
                     magicCastingAnimateState.updateState(caster, syncedSpellData);
+                    if (magicCastingAnimateState.getCurrentPhase() == IMagicCastingState.CastingPhase.INSTANT) {
+                        var start = magicCastingAnimateState.getInstantCastSpellType().getCastStartAnimation().getForMob();
+                        if (start.isPresent() && start.get().getAnimationStages().size() == 1
+                                && InstantCastAnimation.restart(caster, start.get().getAnimationStages().getFirst().animationName())) {
+                            magicCastingAnimateState.clearInstantCastSpellType();
+                        }
+                    }
                 }
             }
         }

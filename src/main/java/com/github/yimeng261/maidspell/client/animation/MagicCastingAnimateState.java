@@ -101,11 +101,15 @@ public class MagicCastingAnimateState implements IMagicCastingState {
             castingSpell = lastCastingSpell;
             phase = CastingPhase.END;
             instantCastSpellType = lastCastingSpell.getSpell();
+            // TLM checks cancellation before asking for a finish animation. A STOP
+            // discovered in the builder would leave the looping track running.
+            var finish = instantCastSpellType.getCastFinishAnimation();
+            cancelled = !finish.isPass && finish.getForMob().isEmpty();
         } else if (clientIsCasting && !oldIsCasting) {
+            cancelled = false;
             phase = CastingPhase.START;
             if (castingSpell.getSpell().getCastType() == CastType.INSTANT) {
                 instantCastSpellType = castingSpell.getSpell();
-                // castingSpell.getSpell().onClientPreCast(caster.level(), castingSpell.getLevel(), caster, InteractionHand.MAIN_HAND, data.getMagicData());
                 castingSpell = SpellData.EMPTY;
                 phase = CastingPhase.INSTANT;
             } else  {
