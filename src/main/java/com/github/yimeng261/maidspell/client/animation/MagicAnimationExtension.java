@@ -7,6 +7,8 @@ import com.github.tartaricacid.touhoulittlemaid.client.animation.gecko.magic.Mag
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.spell_engine.client.SpellEngineCastingAnimationProvider;
+import net.neoforged.fml.ModList;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.animation.WinefoxActionAnimationProvider;
 
 /**
@@ -31,6 +33,9 @@ public class MagicAnimationExtension implements ILittleMaid {
     @Override
     @OnlyIn(Dist.CLIENT)
     public void registerMagicCastingAnimation(MagicCastingAnimationManager manager) {
+        if (ModList.get().isLoaded("spell_engine")) {
+            manager.register(new SpellEngineCastingAnimationProvider());
+        }
         if (!IronsSpellbooksCompat.isLoaded()) {
             return;
         }

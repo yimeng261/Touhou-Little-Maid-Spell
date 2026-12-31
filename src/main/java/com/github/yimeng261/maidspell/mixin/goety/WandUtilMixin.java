@@ -28,7 +28,11 @@ public class WandUtilMixin {
     @Inject(method = "findWand", at = @At("HEAD"), cancellable = true)
     private static void onFindWand(LivingEntity livingEntity, CallbackInfoReturnable<ItemStack> cir) {
         if (livingEntity instanceof EntityMaid maid) {
-            ItemStack currentStaff = MaidGoetySpellData.getOrCreate(maid).getCurrentStaff();
+            MaidGoetySpellData spellData = MaidGoetySpellData.get(maid.getUUID());
+            if (spellData == null) {
+                return;
+            }
+            ItemStack currentStaff = spellData.getCurrentStaff();
             if (currentStaff != null && !currentStaff.isEmpty()
                     && currentStaff.getItem() instanceof IWand) {
                 cir.setReturnValue(currentStaff);
@@ -43,7 +47,10 @@ public class WandUtilMixin {
     @Inject(method = "findFocus", at = @At("HEAD"), cancellable = true)
     private static void onFindFocus(LivingEntity livingEntity, CallbackInfoReturnable<ItemStack> cir) {
         if (livingEntity instanceof EntityMaid maid) {
-            MaidGoetySpellData spellData = MaidGoetySpellData.getOrCreate(maid);
+            MaidGoetySpellData spellData = MaidGoetySpellData.get(maid.getUUID());
+            if (spellData == null) {
+                return;
+            }
             ItemStack currentFocus = spellData.getCurrentFocus();
             if (currentFocus != null && !currentFocus.isEmpty()) {
                 cir.setReturnValue(currentFocus);

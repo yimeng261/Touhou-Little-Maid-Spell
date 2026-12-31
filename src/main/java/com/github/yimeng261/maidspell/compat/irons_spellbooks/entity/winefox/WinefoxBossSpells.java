@@ -1,8 +1,10 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
+import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
+import com.github.yimeng261.maidspell.spell.providers.IronsSpellbooksProvider;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 import io.redspace.ironsspellbooks.api.entity.IMagicEntity;
 import io.redspace.ironsspellbooks.api.magic.MagicData;
@@ -19,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 万法酒狐的铁魔法法术行为。boss 本身只在装了铁魔法时注册，所以这里直接调用铁魔法 API。
@@ -27,6 +30,16 @@ public final class WinefoxBossSpells {
 
     private static final ResourceLocation ARCANE_SHACKLE_ID =
             ResourceLocation.fromNamespaceAndPath("irons_spellbooks", "arcane_shackle");
+    // 锤击与触碰挖掘由非玩家施放时不经冒险模式与方块破坏事件，模仿后会直接毁坏地形
+    private static final Set<String> MIMIC_UNSAFE_SPELLS = Set.of(
+            "irons_spellbooks:spectral_hammer",
+            "irons_spellbooks:touch_dig",
+            "irons_spellbooks:recall",
+            "irons_spellbooks:portal",
+            "irons_spellbooks:pocket_dimension",
+            "irons_spellbooks:angel_wing",
+            "irons_spellbooks:summon_horse"
+    );
 
     private WinefoxBossSpells() {
     }
@@ -85,40 +98,55 @@ public final class WinefoxBossSpells {
         return boss.isCasting();
     }
 
+    public static boolean canMimicSpell(@Nullable AbstractSpell spell) {
+        if (spell == null || spell == SpellRegistry.none()) {
+            return false;
+        }
+        String spellId = spell.getSpellId();
+        if (spellId == null || spellId.isEmpty() || MIMIC_UNSAFE_SPELLS.contains(spellId)) {
+            return false;
+        }
+        return !IronsSpellbooksProvider.spellBlacklist().matches(spellId);
+    }
+
     /**
-     * Cast a spell copied from a player or maid without waiting through its
-     * normal wind-up. The regular mob entry point is still used so its target
-     * data and pre-cast hooks remain compatible with Iron's Spellbooks.
+     * 跳过正常吟唱，立即施放从玩家或女仆身上复制来的法术。仍走生物的常规施法入口，
+     * 使目标数据和施法前钩子与铁魔法保持兼容。
      */
     public static boolean castInstant(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
                                       AbstractSpell spell, int spellLevel) {
-        if (boss.level().isClientSide || spell == null || spell == SpellRegistry.none()
-                || boss.isCasting()) {
+        if (boss.level().isClientSide || !canMimicSpell(spell) || boss.isCasting()) {
             return false;
         }
-        if (IAuthoritativeHealth.combatAlive(target)) {
-            boss.setTarget(target);
-            faceTarget(boss, target);
-        }
-        int level = Mth.clamp(spellLevel, 1, 10);
-        boss.initiateCastSpell(spell, level);
-        if (!boss.isCasting()) {
-            return false;
-        }
-        MagicData magicData = boss.getMagicData();
+        int level = Mth.clamp(spellLevel, 1, Math.max(1, spell.getMaxLevel()));
         try {
-            spell.onCast(boss.level(), level, boss, io.redspace.ironsspellbooks.api.spells.CastSource.MOB, magicData);
-            if (spell.getCastType() == CastType.CONTINUOUS) {
-                // Some 3.x spells (e.g. Blaze Storm) emit only from their tick hook.
-                // Advance the first tick exactly as AbstractSpellCastingMob does.
-                magicData.handleCastDuration();
-                spell.onServerCastTick(boss.level(), level, boss, magicData);
+            if (IAuthoritativeHealth.combatAlive(target)) {
+                boss.setTarget(target);
+                faceTarget(boss, target);
+                boss.getMagicData().setAdditionalCastData(new TargetEntityCastData(target));
             }
-        } finally {
-            boss.clearCopiedRecast(spell.getSpellId());
+            boss.initiateCastSpell(spell, level);
+            if (!boss.isCasting()) {
+                return false;
+            }
+            MagicData magicData = boss.getMagicData();
+            try {
+                spell.onCast(boss.level(), level, boss, io.redspace.ironsspellbooks.api.spells.CastSource.MOB, magicData);
+                if (spell.getCastType() == CastType.CONTINUOUS) {
+                    // 部分 3.x 持续法术只在 tick 钩子中生效，模仿时也要推进第一帧。
+                    magicData.handleCastDuration();
+                    spell.onServerCastTick(boss.level(), level, boss, magicData);
+                }
+            } finally {
+                boss.clearCopiedRecast(spell.getSpellId());
+            }
             boss.castComplete();
+            return true;
+        } catch (RuntimeException | LinkageError exception) {
+            boss.cancelCast();
+            MaidSpellMod.LOGGER.warn("Stellar Witch failed to mimic spell {}", spell.getSpellId(), exception);
+            return false;
         }
-        return true;
     }
 
     public static boolean castCustom(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
@@ -154,16 +182,17 @@ public final class WinefoxBossSpells {
             case VOID_PHASE -> 2;
             case ECHOING_STRIKES -> 3;
             case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
-            case BLACK_HOLE, THREE_ENCLOSURES -> 4;
-            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 5;
+            case BLACK_HOLE -> 4;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 5;
+            case STELLAR_MIRAGE -> 4;
             default -> 6;
         } : switch (action) {
             case COMPANION_BLACK_HOLE, SPELLBREAKING_ECHO -> 1;
             case EVASION, CLEANSE -> 1;
             case SUNBEAM -> 3;
             case BLACK_HOLE -> 3;
-            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE -> 4;
-            case THREE_ENCLOSURES -> 3;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 4;
+            case STELLAR_MIRAGE -> 3;
             default -> 5;
         };
         return WinefoxSpellChoice.valid(spell.getSpellId(), level);
@@ -179,7 +208,9 @@ public final class WinefoxBossSpells {
                 || action == WinefoxBossSpellAction.SWORD_PRISON
                 || action == WinefoxBossSpellAction.ARROW_VOLLEY
                 || action == WinefoxBossSpellAction.ARCANE_SHACKLE
-                || action == WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE;
+                || action == WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE
+                || action == WinefoxBossSpellAction.ASTRAL_FORESIGHT
+                || action == WinefoxBossSpellAction.STELLAR_MIRAGE;
     }
 
     public static boolean isCasting(LivingEntity entity) {
@@ -247,8 +278,9 @@ public final class WinefoxBossSpells {
             case COMPANION_BLACK_HOLE -> IronsSpellbooksCompatSpells.COMPANION_BLACK_HOLE.get();
             case PALM_BLACK_HOLE -> IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get();
             case SPELLBREAKING_ECHO -> IronsSpellbooksCompatSpells.SPELLBREAKING_ECHO.get();
-            case THREE_ENCLOSURES -> IronsSpellbooksCompatSpells.THREE_ENCLOSURES.get();
             case SEVEN_STAR_GUIDANCE -> IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get();
+            case ASTRAL_FORESIGHT -> IronsSpellbooksCompatSpells.ASTRAL_FORESIGHT.get();
+            case STELLAR_MIRAGE -> IronsSpellbooksCompatSpells.STELLAR_MIRAGE.get();
         };
     }
 

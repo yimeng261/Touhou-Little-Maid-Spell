@@ -6,14 +6,18 @@ import com.github.yimeng261.maidspell.item.bauble.dreamCatCrystal.DreamCatCrysta
 import com.github.yimeng261.maidspell.stagewright.support.Actors;
 import com.github.yimeng261.maidspell.stagewright.support.Maids;
 import com.github.yimeng261.maidspell.stagewright.support.Owners;
+import com.github.yimeng261.maidspell.stagewright.support.Reflect;
 import com.github.yimeng261.maidspell.stagewright.support.Stage;
+import com.github.yimeng261.maidspell.utils.IdMatcher;
 import net.magicterra.stagewright.test.Game;
 import net.magicterra.stagewright.test.Locks;
 import net.magicterra.stagewright.test.Plot;
 import net.magicterra.stagewright.test.Scene;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -32,6 +36,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static com.github.yimeng261.maidspell.stagewright.scenes.DreamCrystalFixtures.CRYSTAL;
 import static com.github.yimeng261.maidspell.stagewright.scenes.DreamCrystalFixtures.now;
@@ -169,6 +175,62 @@ class DreamCrystalTest {
     private static boolean boosted(EntityMaid maid) {
         var attribute = maid.getAttribute(Attributes.ATTACK_DAMAGE);
         return attribute != null && attribute.getModifier(NEARBY_BOOST) != null;
+    }
+
+    // ---- 随机正面效果的默认名单 ----
+
+    /** Spell Engine 系列注册的正面效果里副作用还没定论的那一个：默认既不放行也不拉黑。 */
+    private static final Set<String> UNDECIDED_EFFECTS = Set.of("wizards:arcane_evocation");
+    private static final Set<String> SPELL_MOD_NAMESPACES = Set.of("spell_engine", "spell_power", "wizards", "paladins");
+
+    /** Spell Engine 系列实际注册的每个正面效果都已归类：进随机池、在黑名单里，或是未定的那一个。 */
+    @DisplayName("默认名单覆盖 Spell Engine 系列注册的全部正面效果，添乱的效果不进随机池")
+    @Test
+    void defaultEffectListsCoverSpellMods(Game game, Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.sky(game, plot, reporter);
+        ctx.run(() -> {
+            Class<?> config;
+            try {
+                config = Class.forName("com.github.yimeng261.maidspell.ConfigBaubles");
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException("找不到饰品配置类", e);
+            }
+            List<String> crystalBlacklist = Reflect.field(null, config, "DREAM_CRYSTAL_DEFAULT_BLACKLIST");
+            List<String> fragrantBlacklist = Reflect.field(null, config, "DEFAULT_BLACKLIST");
+            List<String> added = Reflect.field(null, config, "SPELL_MOD_BLACKLIST");
+            IdMatcher whitelist = IdMatcher.from(Reflect.field(null, config, "DEFAULT_WHITELIST"));
+            IdMatcher blacklist = IdMatcher.from(crystalBlacklist);
+
+            Set<String> beneficial = new TreeSet<>();
+            BuiltInRegistries.MOB_EFFECT.holders()
+                    .filter(holder -> holder.value().getCategory() == MobEffectCategory.BENEFICIAL)
+                    .map(holder -> holder.key().location())
+                    .filter(id -> SPELL_MOD_NAMESPACES.contains(id.getNamespace()))
+                    .forEach(id -> beneficial.add(id.toString()));
+            Set<String> pool = new TreeSet<>();
+            Set<String> blocked = new TreeSet<>();
+            Set<String> unclassified = new TreeSet<>();
+            for (String id : beneficial) {
+                if (blacklist.matches(id)) {
+                    blocked.add(id);
+                } else if (whitelist.matches(id)) {
+                    pool.add(id);
+                } else if (!UNDECIDED_EFFECTS.contains(id)) {
+                    unclassified.add(id);
+                }
+            }
+            ctx.record("pool", pool);
+            ctx.record("blocked", blocked);
+            ctx.check(unclassified).as("没有归类的正面效果").isEmpty();
+            ctx.check(blocked).as("被黑名单挡下的正面效果").isEqualTo(new TreeSet<>(added));
+            ctx.check(fragrantBlacklist.containsAll(added)).as("馥郁巧思的默认黑名单含这一批").isTrue();
+            ctx.check(beneficial.containsAll(UNDECIDED_EFFECTS)).as("未定的效果确有注册且归类为正面").isTrue();
+            ctx.check(pool).as("随机池").contains("spell_power:haste", "spell_power:critical_chance",
+                    "wizards:arcane_charge", "paladins:divine_protection", "paladins:battle_banner",
+                    "paladins:priest_absorption");
+            ctx.check(crystalBlacklist.contains("irons_spellbooks:thunderstorm") && crystalBlacklist.contains("goety:explosive")
+                    && fragrantBlacklist.contains("minecraft:invisibility")).as("旧条目仍在").isTrue();
+        });
     }
 
     // ---- 复活 ----

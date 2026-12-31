@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.stagewright.support;
 
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.TouhouLittleMaidModelPackInstaller;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -13,8 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 /** 读星之魔女内置模型包里的动画文件（随模组资源一起打包，服务端也能读到）。 */
 public final class WitchPack {
-    private static final String ANIMATION_ROOT = "/assets/touhou_little_maid_spell/tlm_custom_pack/"
-            + "star_witch_winefox-1.0.0/assets/touhou_little_maid_spell/animation/";
+    private static final String ANIMATION_ROOT = TouhouLittleMaidModelPackInstaller.RESOURCE_ROOT
+            + "assets/touhou_little_maid_spell/animation/";
 
     private WitchPack() {
     }

@@ -63,10 +63,23 @@ public class UsefulMagicProvider extends ISpellBookProvider<MaidUsefulMagicSpell
      */
     @Override
     public void castSpell(EntityMaid maid) {
-        if (getData(maid).isCasting()) {
+        MaidUsefulMagicSpellData data = getExistingData(maid);
+        if (data == null || data.isCasting()) {
             return;
         }
         initiateCasting(maid);
+    }
+
+    /**
+     * 法杖不算法术书，但只带法杖也能施法，所以拿到法杖时同样要建立法术数据，
+     * 否则管理器会把这名女仆当作没有本模组法术而跳过施法与目标同步
+     */
+    @Override
+    public void handleItemStack(EntityMaid maid, ItemStack stack, boolean isAddOperation) {
+        super.handleItemStack(maid, stack, isAddOperation);
+        if (isAddOperation && !maid.level().isClientSide && stack != null && stack.getItem() instanceof MagicWand) {
+            getData(maid);
+        }
     }
 
     @Override
@@ -243,7 +256,7 @@ public class UsefulMagicProvider extends ISpellBookProvider<MaidUsefulMagicSpell
 
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidUsefulMagicSpellData data = getData(maid);
+        MaidUsefulMagicSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentMagic() == null) {
             return;
         }
@@ -277,7 +290,7 @@ public class UsefulMagicProvider extends ISpellBookProvider<MaidUsefulMagicSpell
 
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidUsefulMagicSpellData data = getData(maid);
+        MaidUsefulMagicSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentMagic() == null) {
             return;
         }

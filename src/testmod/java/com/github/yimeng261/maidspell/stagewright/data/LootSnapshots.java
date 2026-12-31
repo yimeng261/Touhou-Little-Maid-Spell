@@ -277,7 +277,8 @@ public final class LootSnapshots {
                 "minecraft:iron_ingot",
                 "minecraft:rotten_flesh",
                 "minecraft:saddle",
-                "minecraft:wild_armor_trim_smithing_template"));
+                "minecraft:wild_armor_trim_smithing_template",
+                "spell_engine:spell_scroll"));
         REACHABLE.put("touhou_little_maid_spell:chests/enchantress_footsteps_igloo", Set.of(
                 "irons_spellbooks:arcane_essence",
                 "irons_spellbooks:frozen_bone",

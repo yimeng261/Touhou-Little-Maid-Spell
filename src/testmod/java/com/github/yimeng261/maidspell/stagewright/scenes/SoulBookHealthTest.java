@@ -16,10 +16,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -29,6 +33,7 @@ import org.junit.jupiter.api.TestReporter;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
@@ -41,6 +46,7 @@ import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
 @DisplayName("魂之书女仆的生命保护")
 class SoulBookHealthTest {
     private static final String SOUL_BOOK = NS + "soul_book";
+    private static final ResourceLocation MAX_HEALTH_BONUS = ResourceLocation.parse(NS + "test_max_health_bonus");
 
     @SuppressWarnings("unchecked")
     private static SynchedEntityData.DataItem<Float> healthEntry(EntityMaid maid) {
@@ -167,6 +173,29 @@ class SoulBookHealthTest {
                     .as("读档后第一个饰品槽是魂之书").isTrue();
             loaded.setHealth(0.0F);
             ctx.check(loaded.getHealth()).as("读档后直接改生命为 0 之后的生命").isEqualTo(7.0F);
+        });
+    }
+
+    @DisplayName("生命上限加成移除后生命照常截到新上限，截到上限以下的直接改生命仍被拒绝")
+    @Test
+    void allowsMaxHealthClampAfterBuffRemoval(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.flat(game, plot, reporter);
+        ctx.run(() -> {
+            EntityMaid maid = Actors.stillMaid(ctx, 0, 0, 0);
+            Actors.equipBauble(maid, SOUL_BOOK);
+            AttributeInstance maxHealth = Objects.requireNonNull(maid.getAttribute(Attributes.MAX_HEALTH));
+            float baseMax = maid.getMaxHealth();
+            maxHealth.addTransientModifier(new AttributeModifier(MAX_HEALTH_BONUS, 20.0D,
+                    AttributeModifier.Operation.ADD_VALUE));
+            maid.setHealth(maid.getMaxHealth());
+            ctx.check(maid.getHealth()).as("加成期间回满后的生命").isGreaterThan(baseMax);
+
+            maxHealth.removeModifier(MAX_HEALTH_BONUS);
+            maid.setHealth(maid.getMaxHealth());
+            ctx.check(maid.getHealth()).as("移除加成并截到上限后的生命").isEqualTo(maid.getMaxHealth());
+
+            maid.setHealth(maid.getMaxHealth() - 1.0F);
+            ctx.check(maid.getHealth()).as("截到上限以下的直接改生命之后的生命").isEqualTo(maid.getMaxHealth());
         });
     }
 

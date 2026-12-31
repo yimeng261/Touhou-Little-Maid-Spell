@@ -41,8 +41,18 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
     private static final Set<String> SUMMONS = Set.of("irons_spellbooks:raise_dead", "irons_spellbooks:summon_swords",
             "irons_spellbooks:summon_horse", "irons_spellbooks:summon_vex", "irons_spellbooks:summon_polar_bear");
     private static final String PORTAL = "irons_spellbooks:portal";
-    private List<String> blacklistSource;
-    private IdMatcher blacklist = IdMatcher.empty();
+    private static List<String> blacklistSource;
+    private static IdMatcher blacklist = IdMatcher.empty();
+
+    /** 女仆选术与酒狐模仿共用配置，重载后才重新编译名单中的正则。 */
+    public static synchronized IdMatcher spellBlacklist() {
+        List<String> source = Config.ironsSpellBlacklist;
+        if (blacklistSource != source) {
+            blacklist = IdMatcher.from(source);
+            blacklistSource = source;
+        }
+        return blacklist;
+    }
 
     public record Choice(Holder<AbstractSkill> skill, int level, CastSource source, int slot) {
         String id() { return skill.value().getSkillId().toString(); }
@@ -109,13 +119,12 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
 
     @Override protected List<Choice> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
         List<Choice> out = new ArrayList<>();
-        var data = getData(maid);
+        var data = getExistingData(maid);
+        if (data == null) return out;
         var curios = new IdentityHashMap<ItemStack, String>();
         CuriosApi.getCuriosInventory(maid).ifPresent(inv -> inv.findCurios(SpellItems::hasSpells).forEach(found -> {
             var slot = found.slotContext();
             curios.put(found.stack(), slot.identifier() + "/" + slot.index());
-            // A maid loaded from disk may not have emitted a CurioChangeEvent.
-            data.addSpellBook(found.stack(), maid);
         }));
         for (var stack : data.getSpellBooks()) {
             String curio = curios.get(stack);
@@ -125,19 +134,19 @@ public final class MaidCasting extends ISpellBookProvider<MaidCasting.Data, Maid
         return out;
     }
 
-    // The base implementation skips maids with an empty bag, even when wearing a spellbook.
+    // SpellBookManager registers equipped Curios together with inventory spellbooks.
     @Override public void castSpell(EntityMaid maid) {
-        if (!maid.level().isClientSide && !isCasting(maid) && (!SkillcastingData.has(maid) || !SkillcastingData.get(maid).isCasting())) initiateCasting(maid);
+        if (!maid.level().isClientSide && (!SkillcastingData.has(maid) || !SkillcastingData.get(maid).isCasting())) {
+            super.castSpell(maid);
+        }
     }
 
     @Override protected void initiateCasting(EntityMaid maid) {
-        Data data = getData(maid);
-        if (blacklistSource != Config.ironsSpellBlacklist) {
-            blacklistSource = Config.ironsSpellBlacklist;
-            blacklist = IdMatcher.from(blacklistSource);
-        }
+        Data data = getExistingData(maid);
+        if (data == null) return;
         var choices = collectSpellFromAvailableSpellBooks(maid);
         if (choices.isEmpty()) return;
+        var blacklist = spellBlacklist();
         var skills = SkillcastingData.get(maid);
         choices.removeIf(c -> !((AbstractSpell) c.skill().value()).isEnabled() || blacklist.matches(c.id()) || data.isSpellOnCooldown(c.id())
                 || skills.cooldowns().isOnCooldown(c.skill()) || skills.recasts().hasRecast(c.skill()));

@@ -378,7 +378,7 @@ public class IronsCombatGameTest {
         }
         for (var name : List.of("starfall_modified", "magic_shotgun", "void_phase", "sword_prison", "teleport_modified",
                 "star_shadow_strike", "triple_star_arrow", "companion_black_hole", "spellbreaking_echo",
-                "three_enclosures", "seven_star_guidance", "palm_black_hole")) {
+                "astral_foresight", "stellar_mirage", "seven_star_guidance", "palm_black_hole")) {
             var id = ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, name);
             test.assertTrue(IronsTestApi.registered(id), "Missing spell " + id);
         }

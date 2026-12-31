@@ -104,6 +104,7 @@ public class MaidSpellCreativeTab {
                     output.accept(MaidSpellItems.RITUAL_HILT.get());
                     output.accept(MaidSpellItems.RETURNING_STAR.get());
                     output.accept(MaidSpellItems.WIND_SEEKING_BELL.get());
+                    output.accept(MaidSpellItems.RETREAT_IMPRINT.get());
                     output.accept(MaidSpellItems.STARWATCH_COMPASS.get());
                 }
 
@@ -117,6 +118,7 @@ public class MaidSpellCreativeTab {
                 output.accept(MaidSpellItems.JINGXU_YOULAN.get());
                 output.accept(MaidSpellItems.STAR_GLOW_FLOWER_CLUSTER.get());
                 output.accept(MaidSpellItems.SUPPRESSION_STONE.get());
+                output.accept(MaidSpellItems.BLACK_FRAMED_GLASS.get());
 
                 // 管理员工具
                 output.accept(MaidSpellItems.OWNER_CLEAR_TOOL.get());

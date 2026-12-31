@@ -9,6 +9,7 @@ import com.github.yimeng261.maidspell.client.overlay.EnderPocketHudOverlay;
 import com.github.yimeng261.maidspell.client.particle.VoidSpellParticle;
 import com.github.yimeng261.maidspell.client.renderer.entity.WindSeekingBellRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.spell_engine.client.MaidCastClientEffects;
 import com.github.yimeng261.maidspell.compat.travelerstitles.client.TravelerTitlesStructureClient;
 import com.github.yimeng261.maidspell.entity.MaidSpellEntities;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
@@ -46,7 +47,14 @@ public class MaidSpellClientMod {
             IronsSpellbooksCompat.initClientSetup();
             registerCompassAngleProperty();
             registerTravelerTitlesCompat();
+            registerSpellEngineCompat();
         });
+    }
+
+    private static void registerSpellEngineCompat() {
+        if (ModList.get().isLoaded("spell_engine")) {
+            MaidCastClientEffects.register();
+        }
     }
 
     private static void registerTravelerTitlesCompat() {

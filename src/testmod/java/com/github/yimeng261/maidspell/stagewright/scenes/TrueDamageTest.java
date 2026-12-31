@@ -5,6 +5,8 @@ import com.github.yimeng261.maidspell.stagewright.support.Actors;
 import com.github.yimeng261.maidspell.stagewright.support.Reflect;
 import com.github.yimeng261.maidspell.stagewright.support.Stage;
 import com.github.yimeng261.maidspell.utils.TrueDamageUtil;
+import com.github.yimeng261.maidspell.utils.truedamage.VitalityChannelProfile;
+import com.github.yimeng261.maidspell.utils.truedamage.VitalityMutationEngine;
 import net.magicterra.stagewright.test.Game;
 import net.magicterra.stagewright.test.Plot;
 import net.magicterra.stagewright.test.Scene;
@@ -24,7 +26,7 @@ import java.util.function.Consumer;
 
 /**
  * 本模组真伤（专用服）：排队到下一 tick 按实际扣血结算，致死时由攻击者击杀；
- * 吸收量与当前血量相同不会被当成血量改写；EntityData 写不进时回退到 NBT 改写根级 Health。
+ * 吸收量与当前血量相同不会被当成血量改写；整实体 NBT 兜底级按根级 Health 改写血量。
  */
 @Scene("tlms")
 @DisplayName("真伤：结算、击杀归属与 NBT 回退")
@@ -79,17 +81,18 @@ class TrueDamageTest {
         });
     }
 
-    @DisplayName("NBT 回退路径按根级 Health 改写血量")
+    @DisplayName("整实体 NBT 兜底级按根级 Health 改写血量")
     @Test
     void nbtFallbackRewritesRootHealth(Game game, @Plot.Size(32) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
         ctx.run(() -> {
             Zombie zombie = Actors.spawn(ctx, "minecraft:zombie", 0, 0, 0, true);
             zombie.setHealth(12.0F);
-            float gap = Reflect.call(null, TrueDamageUtil.class, "tryNBTDamage",
-                    new Class<?>[]{LivingEntity.class, float.class}, zombie, 7.0F);
-            ctx.check(gap).as("回退后与目标血量的差").isCloseTo(0.0F, 0.01);
-            ctx.check(zombie.getHealth()).as("回退后的血量").isCloseTo(7.0F, 1e-3);
+            boolean applied = Reflect.call(null, VitalityMutationEngine.class, "tryEntityNbtChannel",
+                    new Class<?>[]{LivingEntity.class, VitalityChannelProfile.class, float.class, float.class},
+                    zombie, VitalityChannelProfile.forEntity(zombie), 12.0F, 7.0F);
+            ctx.check(applied).as("兜底级是否生效").isTrue();
+            ctx.check(zombie.getHealth()).as("兜底后的血量").isCloseTo(7.0F, 1e-3);
         });
     }
 }

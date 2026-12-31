@@ -55,7 +55,8 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
     private static List<String> cachedBlacklistSource;
     private static IdMatcher cachedBlacklist = IdMatcher.empty();
 
-    private static synchronized IdMatcher spellBlacklist() {
+    /** 女仆施法和万法酒狐模仿法术共用，配置每变一次只重编一次正则、只记一次无效正则的警告 */
+    public static synchronized IdMatcher spellBlacklist() {
         List<String> source = Config.ironsSpellBlacklist;
         if (source != cachedBlacklistSource) {
             cachedBlacklist = IdMatcher.from(source);
@@ -72,9 +73,18 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
                 MaidIronsSpellData::remove, MaidIronsSpellData::clearAll, SpellSlot.class);
     }
 
+    /**
+     * 建档时也经 {@link #onMaidJoin} 绑定：附属模组替换本 provider 时靠覆写 onMaidJoin 放弃绑定，
+     * 直接在这里绑定会绕过它，让女仆的 SyncedSpellData 同步覆盖对方自己的施法状态
+     */
+    @Override
+    protected void onDataCreated(EntityMaid maid, MaidIronsSpellData data) {
+        onMaidJoin(maid);
+    }
+
     @Override
     public void onMaidJoin(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data != null) {
             data.bindSyncedSpellData(maid);
         }
@@ -119,13 +129,6 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
         } catch (Exception e) {
             LOGGER.error("从女仆 {} 的 curios 槽位收集法术时出错: {}", maid.getUUID(), e.getMessage());
         }
-        return spells;
-    }
-
-    @Override
-    protected List<SpellSlot> collectSpellFromAvailableSpellBooks(EntityMaid maid) {
-        List<SpellSlot> spells = new ArrayList<>(super.collectSpellFromAvailableSpellBooks(maid));
-        spells.addAll(collectSpellsFromCuriosSlots(maid));
         return spells;
     }
 
@@ -276,7 +279,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentCastingSpell() == null) {
             return;
         }
@@ -338,7 +341,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentCastingSpell() == null) {
             return;
         }
@@ -349,7 +352,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
     @Override
     public boolean shouldStopWhenTargetInvalid(EntityMaid maid) {
-        MaidIronsSpellData data = getData(maid);
+        MaidIronsSpellData data = getExistingData(maid);
         return data == null || !data.hasRecastSession();
     }
 
@@ -529,6 +532,7 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
         AbstractSpell spell = data.getCurrentCastingSpell().getSpell();
         clearMaidRecast(data, spell.getSpellId());
+        discardPendingTargetArea(data.getMagicData());
         setCooldown(maid, spell);
 
 
@@ -600,7 +604,8 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
                 targetPosition = Utils.moveToRelativeGroundLevel(maid.level(), targetPosition, 12);
                 magicData.setAdditionalCastData(new StarfallSpell.StarfallCastData(targetPosition));
             } else if (spellId.equals("irons_spellbooks:scorch")) {
-                // Scorch需要目标区域
+                // Scorch 需要目标区域；先清掉尚未消费的旧 TargetedAreaEntity，否则重复调用会留下孤儿实体
+                discardPendingTargetArea(magicData);
                 float radius = 2.5f;
                 TargetedAreaEntity area = TargetedAreaEntity.createTargetAreaEntity(
                     maid.level(), targetPosition, radius, Utils.packRGB(spell.getTargetingColor()));
@@ -612,6 +617,15 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
         // 另见 UtilsMixin
         else {
             magicData.setAdditionalCastData(new TargetEntityCastData(target));
+        }
+    }
+
+    private static void discardPendingTargetArea(MagicData magicData) {
+        if (magicData != null && magicData.getAdditionalCastData() instanceof TargetAreaCastData oldArea) {
+            TargetedAreaEntity entity = oldArea.getCastingEntity();
+            if (entity != null && !entity.isRemoved()) {
+                entity.discard();
+            }
         }
     }
 

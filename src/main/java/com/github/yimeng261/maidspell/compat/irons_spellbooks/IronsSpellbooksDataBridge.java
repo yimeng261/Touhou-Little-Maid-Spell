@@ -8,7 +8,11 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-/** Common lookups. Only the selected adapter may touch the version-specific spell container. */
+/**
+ * 按已加载的铁魔法版本查询法术容器和施法目标，隔离两代 API。
+ * <p>
+ * 这里只查询不建档：铁魔法数据只能在女仆拿到法术书时创建，才会触发 onDataCreated 绑定施法同步数据。
+ */
 public final class IronsSpellbooksDataBridge {
 
     private IronsSpellbooksDataBridge() {
@@ -40,11 +44,13 @@ public final class IronsSpellbooksDataBridge {
         }
 
         static LivingEntity originalTarget(EntityMaid maid) {
-            return MaidIronsSpellData.getOrCreate(maid).getOriginTarget();
+            MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+            return data == null ? null : data.getOriginTarget();
         }
 
         static boolean isOwnerCast(EntityMaid maid) {
-            MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
+            MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+            if (data == null) return false;
             LivingEntity originTarget = data.getOriginTarget();
             return data.isCastingAtOwner() && originTarget != null && originTarget != maid.getOwner();
         }

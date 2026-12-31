@@ -5,6 +5,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.Ma
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.animation.WinefoxMaidAnimationStates;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.model.GenericSpellHumanoidModel;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.AstralForesightRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.CompanionBlackHoleRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.GenericSpellHumanoidRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.ModifiedMagicMissileRenderer;
@@ -13,8 +14,8 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.en
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.SpellbreakingEchoRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.StarShadowSpearRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.StarShadowStrikeRenderer;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.StellarMirageRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.SwordArrayRenderer;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.ThreeEnclosuresFieldRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.client.renderer.entity.WinefoxSwordProjectileRenderer;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatItems;
@@ -89,9 +90,9 @@ public final class IronsSpellbooksCompatClient {
                 CompanionBlackHoleRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.SPELLBREAKING_ECHO.get(),
                 SpellbreakingEchoRenderer::new);
-        event.registerEntityRenderer(IronsSpellbooksCompatEntities.THREE_ENCLOSURES.get(),
-                ThreeEnclosuresFieldRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.SEVEN_STAR_GUIDANCE.get(), SevenStarGuidanceRenderer::new);
         event.registerEntityRenderer(IronsSpellbooksCompatEntities.PALM_BLACK_HOLE.get(), PalmBlackHoleRenderer::new);
+        event.registerEntityRenderer(IronsSpellbooksCompatEntities.ASTRAL_FORESIGHT.get(), AstralForesightRenderer::new);
+        event.registerEntityRenderer(IronsSpellbooksCompatEntities.STELLAR_MIRAGE.get(), StellarMirageRenderer::new);
     }
 }

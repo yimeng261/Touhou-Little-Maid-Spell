@@ -1,6 +1,5 @@
 package com.github.yimeng261.maidspell.item.bauble.spellWhiteList.contianer;
 
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksDataBridge;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -66,7 +65,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
 
             if (clickType == ClickType.PICKUP || clickType == ClickType.QUICK_MOVE) {
                 if (button == 0) { // 左键点击
-                    if (!carriedItem.isEmpty() && IronsSpellbooksDataBridge.isContainer(carriedItem)) {
+                    if (!carriedItem.isEmpty() && SpellWhiteListSpellManager.isSpellContainer(carriedItem)) {
                         // 放入法术卷轴（不消耗原物品）
                         if (!slot.hasItem()) {
                             ItemStack copy = carriedItem.copy();
@@ -91,8 +90,8 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
             return;
         }
 
-        // 禁止与蓝色音符物品本身的交互，防止刷物品bug
-        if (spellWhiteListSlot >= 0 && slotId == 27 + spellWhiteListSlot) {
+        // 禁止与法术白名单物品本身的交互，防止刷物品bug（按玩家背包真实槽位索引匹配）
+        if (isLockedWhiteListSlot(slotId)) {
             return;
         }
 
@@ -105,8 +104,19 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
         super.clicked(slotId, button, clickType, player);
     }
 
+    private boolean isLockedWhiteListSlot(int slotId) {
+        if (spellWhiteListSlot < 0 || slotId < 27 || slotId >= this.slots.size()) {
+            return false;
+        }
+        Slot slot = this.slots.get(slotId);
+        return slot.container instanceof Inventory && slot.getSlotIndex() == spellWhiteListSlot;
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if (isLockedWhiteListSlot(index) || index < 0 || index >= this.slots.size()) {
+            return ItemStack.EMPTY;
+        }
         Slot slot = this.slots.get(index);
 
         if (slot.hasItem()) {
@@ -116,7 +126,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             } else {
                 // 从玩家背包移动到法术卷轴槽位
-                if (IronsSpellbooksDataBridge.isContainer(itemstack)) {
+                if (SpellWhiteListSpellManager.isSpellContainer(itemstack)) {
                     // 找到第一个空槽位
                     for (int i = 0; i < 27; i++) {
                         Slot targetSlot = this.slots.get(i);
@@ -138,11 +148,11 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (spellWhiteListSlot >= 0) {
-            ItemStack stack = player.getInventory().getItem(spellWhiteListSlot);
-            return ItemStack.isSameItem(stack, spellWhiteListStack);
+        if (spellWhiteListSlot < 0 || spellWhiteListSlot >= player.getInventory().getContainerSize()) {
+            return false;
         }
-        return true;
+        ItemStack stack = player.getInventory().getItem(spellWhiteListSlot);
+        return !stack.isEmpty() && ItemStack.isSameItem(stack, spellWhiteListStack);
     }
 
     public ItemStackHandler getSpellScrolls() {
@@ -153,8 +163,15 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
     public void removed(Player player) {
         super.removed(player);
         // 保存卷轴到 spellWhiteList 的 NBT，包括法术列表
-        if (!spellWhiteListStack.isEmpty()) {
-            SpellWhiteListSpellManager.saveScrollsToItem(spellWhiteListStack, spellScrolls, player.level().registryAccess());
+        ItemStack targetStack = spellWhiteListStack;
+        if (spellWhiteListSlot >= 0 && spellWhiteListSlot < player.getInventory().getContainerSize()) {
+            ItemStack liveStack = player.getInventory().getItem(spellWhiteListSlot);
+            if (!liveStack.isEmpty() && ItemStack.isSameItem(liveStack, spellWhiteListStack)) {
+                targetStack = liveStack;
+            }
+        }
+        if (!targetStack.isEmpty()) {
+            SpellWhiteListSpellManager.saveScrollsToItem(targetStack, spellScrolls, player.level().registryAccess());
         }
     }
 
@@ -167,7 +184,7 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             // 只允许放入铁魔法法术容器（卷轴）
-            return IronsSpellbooksDataBridge.isContainer(stack);
+            return SpellWhiteListSpellManager.isSpellContainer(stack);
         }
 
         @Override
@@ -175,5 +192,4 @@ public class SpellWhiteListContainer extends AbstractContainerMenu {
             return 1; // 每个槽位只能放一个卷轴
         }
     }
-
 }

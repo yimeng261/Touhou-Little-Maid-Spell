@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import software.bernie.geckolib.animatable.GeoAnimatable;
@@ -56,7 +55,7 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
     @Override
     public RenderType getRenderType(T entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
-        return SupernovaBlackHoleRenderType.DISK;
+        return SupernovaBlackHoleRenderType.SURFACE;
     }
 
     @Override
@@ -69,12 +68,8 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
                                   RenderType renderType, MultiBufferSource buffers, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int light, int overlay,
                                   int colour) {
-        if (bone.getName().equals("blackholecore")) {
-            if (renderType == SupernovaBlackHoleRenderType.GLOW) {
-                return;
-            }
-            renderType = SupernovaBlackHoleRenderType.CORE;
-            buffer = buffers.getBuffer(renderType);
+        if (bone.getName().equals("blackholecore") && renderType == SupernovaBlackHoleRenderType.GLOW) {
+            return;
         }
         boolean previousGlow = this.renderingGlow;
         GeoBone previousDiskTile = this.diskTileBone;
@@ -103,8 +98,8 @@ public abstract class SupernovaBlackHoleRenderer<T extends Entity & GeoAnimatabl
     @Override
     public void createVerticesOfQuad(GeoQuad quad, Matrix4f pose, Vector3f normal, VertexConsumer buffer,
                                      int light, int overlay, int colour) {
-        // 补偿底材质朝下面的着色，同时不提亮顶面。
-        if (this.renderingGlow && quad.direction() == Direction.DOWN) {
+        // 按世界空间补偿底材质朝下面的着色；定位骨骼把模型上下翻转时也照样生效。
+        if (this.renderingGlow && normal.y() < -0.5F) {
             float intensity = SupernovaBlackHoleGlowLayer.UNDERSIDE_GLOW_INTENSITY;
             colour = Color.ofRGBA(intensity, intensity, intensity, (colour >>> 24) / 255.0F).argbInt();
         }

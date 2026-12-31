@@ -8,6 +8,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ElfTemplarE
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.GuardianWitchEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.HolyConstructEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.ShadowAssassinEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.AstralForesightEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.CompanionBlackHoleEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedMagicMissileEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ModifiedStarfallCloudEntity;
@@ -16,8 +17,8 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.PalmB
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SevenStarGuidanceEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SpellbreakingEchoEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StarShadowStrikeEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.SwordArrayEntity;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.ThreeEnclosuresFieldEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.WinefoxSwordProjectileEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -143,17 +144,6 @@ public final class IronsSpellbooksCompatEntities {
                             .updateInterval(1)
                             .build("spellbreaking_echo"));
 
-    public static final DeferredHolder<EntityType<?>, EntityType<ThreeEnclosuresFieldEntity>> THREE_ENCLOSURES =
-            ENTITY_TYPES.register("three_enclosures",
-                    () -> EntityType.Builder.<ThreeEnclosuresFieldEntity>of(
-                                    ThreeEnclosuresFieldEntity::new, MobCategory.MISC)
-                            // 渲染器绘制宽 20 格、高 8 格的棱柱，剔除盒要足够大才能容下整片领域；
-                            // 实体本身无碰撞、不可选中。
-                            .sized(20.0F, 8.0F)
-                            .clientTrackingRange(64)
-                            .updateInterval(1)
-                            .build("three_enclosures"));
-
     public static final DeferredHolder<EntityType<?>, EntityType<SevenStarGuidanceEntity>> SEVEN_STAR_GUIDANCE =
             ENTITY_TYPES.register("seven_star_guidance",
                     () -> EntityType.Builder.<SevenStarGuidanceEntity>of(
@@ -167,9 +157,25 @@ public final class IronsSpellbooksCompatEntities {
             ENTITY_TYPES.register("palm_black_hole",
                     () -> EntityType.Builder.<PalmBlackHoleEntity>of(PalmBlackHoleEntity::new, MobCategory.MISC)
                             .sized(0.1F, 0.1F)
-                            .clientTrackingRange(64)
+                            .clientTrackingRange(128)
                             .updateInterval(1)
                             .build("palm_black_hole"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<AstralForesightEntity>> ASTRAL_FORESIGHT =
+            ENTITY_TYPES.register("astral_foresight",
+                    () -> EntityType.Builder.<AstralForesightEntity>of(AstralForesightEntity::new, MobCategory.MISC)
+                            .sized(0.1F, 0.1F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .build("astral_foresight"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<StellarMirageEntity>> STELLAR_MIRAGE =
+            ENTITY_TYPES.register("stellar_mirage",
+                    () -> EntityType.Builder.<StellarMirageEntity>of(StellarMirageEntity::new, MobCategory.MISC)
+                            .sized(0.1F, 0.1F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .build("stellar_mirage"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<MagicalWinefoxBossEntity>> MAGICAL_WINEFOX_BOSS =
             ENTITY_TYPES.register("stellar_witch",

@@ -43,6 +43,17 @@ final class AnchorWriteSites {
             Map.entry("net/minecraft/server/level/ChunkMap", Set.of("entityMap")),
             Map.entry("net/minecraft/server/level/ServerLevel", Set.of("entityTickList", "entityManager", "navigatingMobs")),
             Map.entry("net/minecraft/client/multiplayer/ClientLevel", Set.of("tickingEntities", "entityStorage")));
+    private static final Set<String> VAR_HANDLE_READS = Set.of(
+            "get", "getVolatile", "getAcquire", "getOpaque");
+    private static final Set<String> VAR_HANDLE_WRITES = Set.of(
+            "set", "setVolatile", "setRelease", "setOpaque",
+            "compareAndSet", "compareAndExchange", "compareAndExchangeAcquire", "compareAndExchangeRelease",
+            "weakCompareAndSetPlain", "weakCompareAndSet", "weakCompareAndSetAcquire", "weakCompareAndSetRelease",
+            "getAndSet", "getAndSetAcquire", "getAndSetRelease",
+            "getAndAdd", "getAndAddAcquire", "getAndAddRelease",
+            "getAndBitwiseOr", "getAndBitwiseOrAcquire", "getAndBitwiseOrRelease",
+            "getAndBitwiseAnd", "getAndBitwiseAndAcquire", "getAndBitwiseAndRelease",
+            "getAndBitwiseXor", "getAndBitwiseXorAcquire", "getAndBitwiseXorRelease");
     private static final Set<String> MUTATORS = Set.of("add", "addAll", "remove", "removeFirst", "removeLast",
             "removeFirstInt", "removeLastInt", "removeFirstLong", "removeLastLong", "rem", "removeAll", "removeIf", "retainAll", "clear", "put", "putAll",
             "putIfAbsent", "putAndMoveToFirst", "putAndMoveToLast", "replace", "replaceAll", "compute", "computeIfAbsent",
@@ -72,8 +83,11 @@ final class AnchorWriteSites {
         if (!(insn instanceof MethodInsnNode call) || call.getOpcode() == Opcodes.INVOKESTATIC) return null;
         if (call.desc.equals("()V") && call.name.equals("onClientRemoval")) return "clientRemoval";
         if (LOOKUP_OWNER.equals(call.owner) && (call.name.equals("findVarHandle") || call.name.equals("unreflectVarHandle"))) return "lookup";
-        if (VAR_HANDLE_OWNER.equals(call.owner)) return call.name.equals("get") || call.name.equals("getAcquire")
-                || call.name.equals("getOpaque") || call.name.equals("getVolatile") ? "handleRead" : "handleWrite";
+        if (VAR_HANDLE_OWNER.equals(call.owner)) {
+            if (VAR_HANDLE_READS.contains(call.name)) return "handleRead";
+            if (VAR_HANDLE_WRITES.contains(call.name)) return "handleWrite";
+            return null;
+        }
         if (call.owner.startsWith("java/util/") || call.owner.startsWith("it/unimi/dsi/fastutil/")
                 || call.owner.equals("net/minecraft/util/ClassInstanceMultiMap")) {
             if (MUTATORS.contains(call.name)) return "mutation";
@@ -92,6 +106,10 @@ final class AnchorWriteSites {
     }
 
     static ClassNode rewrite(ClassNode node) {
+        // invokedynamic 要求类文件版本不低于 Java 7（V1_7 = 51）。
+        if ((node.version & 0xFFFF) < Opcodes.V1_7) {
+            return node;
+        }
         for (MethodNode method : node.methods) {
             boolean rewritten = false;
             int scratch = method.maxLocals;
@@ -173,7 +191,9 @@ final class AnchorWriteSites {
         rest.add(new JumpInsnNode(Opcodes.GOTO, end));
         rest.add(skip);
         rest.add(new InsnNode(Opcodes.POP));
-        if (result.getSort() != Type.VOID) rest.add(defaultValue(result));
+        // 默认值也经 invokedynamic 取：插一条常量指令会让别的模组按常量定位的注入多匹配一处。
+        if (result.getSort() != Type.VOID) rest.add(new InvokeDynamicInsnNode("defaultValue", "()" + result.getDescriptor(),
+                LINK, call.getOpcode(), call.owner, call.name));
         rest.add(end);
         method.instructions.insert(call, rest);
     }
@@ -202,15 +222,5 @@ final class AnchorWriteSites {
         }
         method.maxLocals = Math.max(method.maxLocals, next);
         return slots;
-    }
-
-    private static AbstractInsnNode defaultValue(Type type) {
-        return new InsnNode(switch (type.getSort()) {
-            case Type.LONG -> Opcodes.LCONST_0;
-            case Type.FLOAT -> Opcodes.FCONST_0;
-            case Type.DOUBLE -> Opcodes.DCONST_0;
-            case Type.OBJECT, Type.ARRAY -> Opcodes.ACONST_NULL;
-            default -> Opcodes.ICONST_0;
-        });
     }
 }

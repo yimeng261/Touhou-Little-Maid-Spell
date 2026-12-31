@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.compat.iss4.registry;
 
 import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.iss4.spell.AstralForesightSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.CompanionBlackHoleSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.MagicShotgunSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.ModifiedStarfallSpell;
@@ -9,8 +10,8 @@ import com.github.yimeng261.maidspell.compat.iss4.spell.PalmBlackHoleSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SevenStarGuidanceSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SpellbreakingEchoSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.StarShadowStrikeSpell;
+import com.github.yimeng261.maidspell.compat.iss4.spell.StellarMirageSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SwordPrisonSpell;
-import com.github.yimeng261.maidspell.compat.iss4.spell.ThreeEnclosuresSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.TripleStarArrowSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.VoidPhaseSpell;
 import io.redspace.ironsspellbooks.spells.AbstractSpell;
@@ -49,12 +50,14 @@ public final class IronsSpellbooksCompatSpells {
             SPELLS.register("companion_black_hole", CompanionBlackHoleSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> SPELLBREAKING_ECHO =
             SPELLS.register("spellbreaking_echo", SpellbreakingEchoSpell::new);
-    public static final DeferredHolder<AbstractSkill, AbstractSpell> THREE_ENCLOSURES =
-            SPELLS.register("three_enclosures", ThreeEnclosuresSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> SEVEN_STAR_GUIDANCE =
             SPELLS.register("seven_star_guidance", SevenStarGuidanceSpell::new);
     public static final DeferredHolder<AbstractSkill, AbstractSpell> PALM_BLACK_HOLE =
             SPELLS.register("palm_black_hole", PalmBlackHoleSpell::new);
+    public static final DeferredHolder<AbstractSkill, AbstractSpell> ASTRAL_FORESIGHT =
+            SPELLS.register("astral_foresight", AstralForesightSpell::new);
+    public static final DeferredHolder<AbstractSkill, AbstractSpell> STELLAR_MIRAGE =
+            SPELLS.register("stellar_mirage", StellarMirageSpell::new);
 
     private IronsSpellbooksCompatSpells() {
     }

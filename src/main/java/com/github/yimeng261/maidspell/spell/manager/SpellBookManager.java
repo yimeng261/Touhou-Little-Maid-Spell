@@ -5,6 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.api.RegisterSpellBookProvidersEvent;
+import com.github.yimeng261.maidspell.compat.curios.CuriosCompat;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.LivingEntity;
@@ -120,6 +121,8 @@ public class SpellBookManager {
         registerProviderFactory("goety", "GoetyProvider", "com.github.yimeng261.maidspell.spell.providers.GoetyProvider");
         registerProviderFactory("usefulmagic", "UsefulMagicProvider", "com.github.yimeng261.maidspell.spell.providers.UsefulMagicProvider");
         registerProviderFactory("slashblade", "SlashBladeProvider", "com.github.yimeng261.maidspell.spell.providers.SlashBladeProvider");
+        registerProviderFactory("omnira", "OmniraProvider", "com.github.yimeng261.maidspell.spell.providers.OmniraProvider");
+        registerProviderFactory("spell_engine", "SpellEngineProvider", "com.github.yimeng261.maidspell.spell.providers.SpellEngineProvider");
         // 妖怪们的归家的弹幕与符卡只有 1.21 非官方移植版有（内嵌 danmaku_api），官方 1.21 版没有，靠 danmaku_api 区分
         if (ModList.get().isLoaded("danmaku_api")) {
             registerProviderFactory("youkaishomecoming", "YoukaiHomecomingProvider", "com.github.yimeng261.maidspell.spell.providers.YoukaiHomecomingProvider");
@@ -254,8 +257,12 @@ public class SpellBookManager {
      */
     public void castSpell(EntityMaid maid) {
         checkFrozen();
+        UUID maidId = maid.getUUID();
         for (Map.Entry<String, ISpellBookProvider<?, ?>> entry : providerMap.entrySet()) {
             ISpellBookProvider<?, ?> provider = entry.getValue();
+            if (!provider.hasData(maidId)) {
+                continue;
+            }
             if (provider.occupiesCastingSlot() && isCastingSlotOccupiedByOthers(maid, entry.getKey())) {
                 continue;
             }
@@ -313,6 +320,15 @@ public class SpellBookManager {
     }
 
 
+    public boolean isCasting(EntityMaid maid) {
+        for (ISpellBookProvider<?, ?> provider : getProviders()) {
+            if (provider.isCasting(maid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void stopAllCasting(EntityMaid maid) {
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
             try {
@@ -331,14 +347,20 @@ public class SpellBookManager {
      * 更新法术冷却：每次一 tick
      */
     public void updateCooldown(EntityMaid maid){
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
-            provider.updateCooldown(maid);
+            if (provider.hasData(maidId)) {
+                provider.updateCooldown(maid);
+            }
         }
     }
 
     public void refundCooldowns(EntityMaid maid, double refundRatio) {
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
-            provider.refundCooldowns(maid, refundRatio);
+            if (provider.hasData(maidId)) {
+                provider.refundCooldowns(maid, refundRatio);
+            }
         }
     }
 
@@ -356,8 +378,12 @@ public class SpellBookManager {
             return;
         }
 
-        // 处理持续性施法
+        // 处理持续性施法：跳过从未持有对应法术书（无惰性数据）的 provider
+        UUID maidId = maid.getUUID();
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
+            if (!provider.hasData(maidId)) {
+                continue;
+            }
             LivingEntity providerTarget = provider.getTarget(maid);
             if(providerTarget != null){
                 if (isValidTarget(providerTarget)) {
@@ -385,6 +411,7 @@ public class SpellBookManager {
 
     public void initSpellBooks(EntityMaid maid){
         CombinedInvWrapper wrapper = maid.getAvailableInv(true);
+        List<ItemStack> curioStacks = collectCurioStacks(maid);
         for (ISpellBookProvider<?, ?> provider : getProviders()) {
             try {
                 provider.clearSpellItems(maid);
@@ -392,11 +419,24 @@ public class SpellBookManager {
                     ItemStack itemStack = wrapper.getStackInSlot(slot);
                     provider.handleItemStack(maid, itemStack, true);
                 }
+                for (ItemStack curioStack : curioStacks) {
+                    provider.handleItemStack(maid, curioStack, true);
+                }
             } catch (Exception e) {
                 LOGGER.warn("Failed to rebuild spell books for provider {} and maid {}",
                         provider.getClass().getSimpleName(), maid.getUUID(), e);
             }
         }
+    }
+
+    private static List<ItemStack> collectCurioStacks(EntityMaid maid) {
+        List<ItemStack> stacks = new ArrayList<>();
+        try {
+            CuriosCompat.forEachMatchingCurio(maid, stack -> !stack.isEmpty(), stacks::add);
+        } catch (Exception e) {
+            LOGGER.warn("Failed to collect Curios items for maid {}", maid.getUUID(), e);
+        }
+        return stacks;
     }
 
     public void removeSpellItem(EntityMaid maid, ItemStack itemStack) {

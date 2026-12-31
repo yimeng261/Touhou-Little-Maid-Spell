@@ -83,9 +83,10 @@ public abstract class SynchedEntityDataHealthMixin {
             return;
         }
 
-        if (requestedHealth >= IAuthoritativeHealth.health(living)) {
-            // 被破愈咒锋记下的敌人回血被拦下
-            if (WoundRimeBladeBauble.handleWoundRimeMap(living, requestedHealth)) {
+        float currentHealth = IAuthoritativeHealth.health(living);
+        if (requestedHealth >= currentHealth) {
+            // 被破愈咒锋记下的敌人回血被拦下；血量不变的写入不消耗拦截次数
+            if (requestedHealth > currentHealth && WoundRimeBladeBauble.handleWoundRimeMap(living, requestedHealth)) {
                 ci.cancel();
             }
             return;
@@ -97,7 +98,10 @@ public abstract class SynchedEntityDataHealthMixin {
         }
     }
 
-    /** 发簪试探主人受伤时截下伤害量；魂之书保护主人时，不是正常受伤的掉血被拦下。 */
+    /**
+     * 发簪试探主人受伤时截下伤害量；魂之书保护主人时，不是正常受伤的掉血被拦下。
+     * 生命上限下降后截到上限不是伤害，照常写入。
+     */
     @Unique
     private static void maidspell$guardPlayerHealthDecrease(ServerPlayer player, float requestedHealth, CallbackInfo ci) {
         float hurtDamage = MaidDamageProcessor.commonHurtDamage(requestedHealth, player);
@@ -106,6 +110,9 @@ public abstract class SynchedEntityDataHealthMixin {
         if (HairpinBauble.captureRedirectedDamage(player, dropped)) {
             player.invulnerableTime = 0;
             ci.cancel();
+            return;
+        }
+        if (requestedHealth >= player.getMaxHealth()) {
             return;
         }
         if (!commonHurt && SoulBookBauble.hasOwnerProtection(player.getUUID())) {

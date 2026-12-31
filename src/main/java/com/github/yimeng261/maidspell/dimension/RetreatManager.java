@@ -161,6 +161,16 @@ public class RetreatManager {
     public static void unregisterDimension(ResourceKey<Level> key) {
         generatedDimensions.remove(key);
 
+        String dimId = key.location().toString();
+        for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
+            if (isSearchInDimension(entry.getKey(), dimId)) {
+                StructureSearchWorker worker = entry.getValue();
+                if (ongoingSearches.remove(entry.getKey(), worker) && worker != null) {
+                    worker.cancel();
+                }
+            }
+        }
+
         structureCache.keySet().removeIf(cacheKey -> cacheKey.dimension().equals(key));
         playerRetreats.entrySet().removeIf(entry -> entry.getValue().dimension().equals(key));
 
@@ -171,6 +181,29 @@ public class RetreatManager {
         String dimPrefix = key.location() + "@";
         HiddenRetreatStructure.cleanupProcessedStructures(dimPrefix);
         MaidSpellMod.LOGGER.debug("Unregistered dimension: {}", key.location());
+    }
+
+    /**
+     * 指定归隐之地是否还有进行中的结构搜索。
+     * 搜到结构后挂的区块票据 60 秒自动到期，短于空闲卸载的等待时间，不单独计入。
+     */
+    public static boolean hasActiveWorkInDimension(ResourceKey<Level> key) {
+        if (key == null) {
+            return false;
+        }
+        String dimId = key.location().toString();
+        for (String searchKey : ongoingSearches.keySet()) {
+            if (isSearchInDimension(searchKey, dimId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 搜索 key 见 {@link #makeSearchKey}：私人模式就是维度 ID，共享模式是「维度 ID:玩家 UUID」。 */
+    private static boolean isSearchInDimension(String searchKey, String dimId) {
+        return searchKey.startsWith(dimId)
+                && (searchKey.length() == dimId.length() || searchKey.charAt(dimId.length()) == ':');
     }
 
     // ========== 搜索信号量 ==========
@@ -264,8 +297,8 @@ public class RetreatManager {
     }
 
     /**
-     * [服务器重启恢复] 直接将维度标记为已生成（跳过 pending 阶段）。
-     * 仅供 PlayerRetreatManager.onServerStarted() 在恢复持久化数据时使用。
+     * 按持久化记录直接将维度标记为已生成（跳过 pending 阶段）。
+     * 由 PlayerRetreatManager 在建立、重建或缓存已有私人维度时调用，维度空闲卸载后再载入也要靠它恢复名额。
      */
     public static void restoreStructureGenerated(ResourceKey<Level> key) {
         generatedDimensions.add(key);
@@ -427,6 +460,28 @@ public class RetreatManager {
         }
 
         return search.getResultFuture();
+    }
+
+    /**
+     * 取消并移除指定玩家发起的全部进行中结构搜索（例如玩家断线时调用，防止幽灵任务阻塞共享搜索队列）。
+     */
+    public static void cancelPlayerSearches(UUID playerUUID) {
+        if (playerUUID == null || ongoingSearches.isEmpty()) {
+            return;
+        }
+        int cancelled = 0;
+        for (Map.Entry<String, StructureSearchWorker> entry : ongoingSearches.entrySet()) {
+            StructureSearchWorker worker = entry.getValue();
+            if (worker != null && playerUUID.equals(worker.getPlayerUUID())) {
+                if (ongoingSearches.remove(entry.getKey(), worker)) {
+                    worker.cancel();
+                    cancelled++;
+                }
+            }
+        }
+        if (cancelled > 0) {
+            MaidSpellMod.LOGGER.info("已取消断线玩家 {} 的 {} 个隐世之境结构搜索任务", playerUUID, cancelled);
+        }
     }
 
     /**

@@ -37,6 +37,7 @@ import com.github.yimeng261.maidspell.item.bauble.springRing.SpringRing;
 import com.github.yimeng261.maidspell.item.bauble.transmogNecklace.TransmogNecklace;
 import com.github.yimeng261.maidspell.item.bauble.woundRimeBlade.WoundRimeBlade;
 import com.github.yimeng261.maidspell.item.common.OwnerClearTool;
+import com.github.yimeng261.maidspell.item.common.RetreatImprintItem;
 import com.github.yimeng261.maidspell.item.common.WindSeekingBell.WindSeekingBell;
 import com.github.yimeng261.maidspell.item.taskIcon.FarTaskIcon;
 import com.github.yimeng261.maidspell.item.taskIcon.MeleeTaskIcon;
@@ -103,6 +104,7 @@ public class MaidSpellItems {
 
     // 寻风之铃
     public static final DeferredItem<Item> WIND_SEEKING_BELL = ITEMS.register("wind_seeking_bell", WindSeekingBell::new);
+    public static final DeferredItem<Item> RETREAT_IMPRINT = ITEMS.register("retreat_imprint", RetreatImprintItem::new);
 
     // 观星罗盘：观星术士的战利品，在末地指向星途终岸
     public static final DeferredItem<Item> STARWATCH_COMPASS = ITEMS.register("starwatch_compass", StarwatchCompassItem::new);
@@ -125,6 +127,8 @@ public class MaidSpellItems {
         StarglintDaggerItem::new);
     public static final DeferredItem<Item> SUPPRESSION_STONE = ITEMS.register("suppression_stone",
         () -> new SuppressionStoneItem(MaidSpellBlocks.SUPPRESSION_STONE.get()));
+    public static final DeferredItem<Item> BLACK_FRAMED_GLASS = ITEMS.register("black_framed_glass",
+        () -> new BlockItem(MaidSpellBlocks.BLACK_FRAMED_GLASS.get(), new Item.Properties()));
 
     // 管理员工具
     public static final DeferredItem<Item> OWNER_CLEAR_TOOL = ITEMS.register("owner_clear_tool", OwnerClearTool::new);

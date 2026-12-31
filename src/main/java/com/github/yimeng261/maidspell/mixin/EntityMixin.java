@@ -10,6 +10,7 @@ import com.github.yimeng261.maidspell.coremod.AnchorWriteHooks;
 import com.github.yimeng261.maidspell.item.bauble.unholyHat.UnholyHatBauble;
 import com.github.yimeng261.maidspell.mixin.accessor.AnchorEntityCallbackAccessor;
 import com.github.yimeng261.maidspell.utils.AnchorCoreProtection;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
 import net.minecraft.nbt.CompoundTag;
@@ -38,6 +39,13 @@ public class EntityMixin {
     private void maidspell$blockAnchoredMaidHardRemoval(Entity.RemovalReason reason, CallbackInfo ci) {
         try {
             Entity entity = (Entity) (Object) this;
+            // 客户端只在服务端声明停止跟踪（allowRemovalNow 授权）时移除受保护的女仆；
+            // 其余客户端侧移除一律拦下，以免客户端丢掉服务端仍在的女仆。
+            if (entity.level().isClientSide() && entity instanceof EntityMaid maid
+                    && ClientMaidRemovalBridge.protectsIndex(maid)) {
+                ci.cancel();
+                return;
+            }
             if (FriendlyDamageHealthGuard.shouldBlockRemoval(entity, reason)) {
                 ci.cancel();
                 return;

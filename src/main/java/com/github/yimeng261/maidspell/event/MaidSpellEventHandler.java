@@ -14,14 +14,18 @@ import com.github.yimeng261.maidspell.api.entity.AnchoredEntityMaid;
 import com.github.yimeng261.maidspell.block.entity.SuppressionStoneBlockEntity;
 import com.github.yimeng261.maidspell.block.entity.YueLinglanBlockEntity;
 import com.github.yimeng261.maidspell.dimension.PlayerRetreatManager;
+import com.github.yimeng261.maidspell.dimension.RetreatManager;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.TheRetreatDimension;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
+import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import com.github.yimeng261.maidspell.item.bauble.anchorCore.AnchorCoreBauble;
+import com.github.yimeng261.maidspell.item.bauble.dreamCatCrystal.DreamCatCrystalBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketBauble;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketService;
 import com.github.yimeng261.maidspell.item.bauble.silverCercis.SilverCercisBauble;
 import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
+import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturnBauble;
 import com.github.yimeng261.maidspell.item.bauble.woundRimeBlade.WoundRimeBladeBauble;
 import com.github.yimeng261.maidspell.item.common.WindSeekingBell.WindSeekingBell;
 import com.github.yimeng261.maidspell.network.message.S2CEnderPocketPushUpdate;
@@ -31,6 +35,7 @@ import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import com.github.yimeng261.maidspell.spell.providers.PsiProvider;
 import com.github.yimeng261.maidspell.task.SpellCombatMeleeTask;
+import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import com.github.yimeng261.maidspell.utils.MaidSuppressionZone;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
@@ -56,9 +61,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.ModList;
@@ -107,21 +109,36 @@ public class MaidSpellEventHandler {
             event.setCanceled(true);
             return;
         }
-        if (entity instanceof EntityMaid maid && !event.getLevel().isClientSide()) {
-            // 区块加载时这个事件可能不在服务端主线程上触发，效果补回交给主线程做。
-            maid.getServer().execute(() -> MaidOriginData.maintainPresetEffects(maid));
-
-            if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
-                maid.getServer().execute(() -> {
-                    if (maid.isAddedToLevel()) MaidHardRemovalProtection.rememberIfProtected(maid);
-                });
+        if (entity instanceof EntityMaid maid && event.getLevel() instanceof ServerLevel serverLevel) {
+            MinecraftServer server = serverLevel.getServer();
+            if (server == null) {
+                return;
             }
+            // 区块加载时这个事件可能不在服务端主线程上触发；属性、法术管理器和区块加载的改动都交给主线程做
+            server.execute(() -> {
+                if (maid.isRemoved() || maid.level() != serverLevel) {
+                    return;
+                }
+                MaidOriginData.maintainPresetEffects(maid);
 
-            SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
-            manager.onMaidJoin(maid);
+                if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)) {
+                    if (maid.isAddedToLevel()) {
+                        MaidHardRemovalProtection.rememberIfProtected(maid);
+                    }
+                    // 跨维度传送可能落在无人加载的区块，女仆不 tick 锚定核心就接不了手，先挂临时票据
+                    if (!serverLevel.isPositionEntityTicking(maid.blockPosition())) {
+                        ChunkPos chunkPos = maid.chunkPosition();
+                        serverLevel.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
+                    }
+                }
 
-            Global.updateMaidInfo(maid,true);
-            addStepHeightToMaid(maid);
+                SpellBookManager manager = SpellBookManager.getOrCreateManager(maid);
+                manager.onMaidJoin(maid);
+
+                Global.updateMaidInfo(maid, true);
+
+                addStepHeightToMaid(maid);
+            });
         }
     }
 
@@ -195,6 +212,7 @@ public class MaidSpellEventHandler {
         if (event.getEntity() instanceof ServerPlayer player) {
             EnderPocketService.clearRemoteSession(player);
             ChunkLoadingData.onOwnerLogout(player);
+            RetreatManager.cancelPlayerSearches(player.getUUID());
             MinecraftServer server = player.getServer();
             if (server == null) {
                 return;
@@ -305,8 +323,9 @@ public class MaidSpellEventHandler {
     }
 
     /**
-     * 监听实体跨维度传送事件
-     * 当女仆跨维度传送时，更新其区块加载状态
+     * 监听实体跨维度传送事件。
+     * 玩家离开归隐之地时清理待恢复位置；女仆跨维度后由 onEntityJoinLevel 在新维度挂临时票据，
+     * 锚定核心每刻跟随所在区块接手强加载，离开世界时由 onEntityLeaveLevel 释放。
      */
     @SubscribeEvent
     public static void onEntityTravelToDimension(EntityTravelToDimensionEvent event) {
@@ -316,36 +335,6 @@ public class MaidSpellEventHandler {
             MinecraftServer server = player.getServer();
             if (server != null) {
                 RetreatDimensionData.get(server).clearPendingRestore(player.getUUID());
-            }
-        }
-
-        if (event.getEntity() instanceof EntityMaid maid && !maid.level().isClientSide()) {
-            try {
-                AnchoredEntityMaid anchoredEntityMaid = (AnchoredEntityMaid) maid;
-                // 检查女仆是否装备了锚定核心
-                if (anchoredEntityMaid.maidSpell$isAnchored()) {
-
-                    UUID maidId = maid.getUUID();
-                    Global.LOGGER.debug("女仆 {} 跨维度传送，禁用当前维度区块加载", maidId);
-
-                    // 启用新维度的区块加载
-                    MinecraftServer server = maid.getServer();
-                    if (server != null) {
-                        // 重新获取女仆实体（可能在新维度）
-                        Entity newMaid = Objects.requireNonNull(server.getLevel(event.getDimension()))
-                                .getEntity(maidId);
-                        if (newMaid instanceof EntityMaid newMaidEntity) {
-                            AnchoredEntityMaid newAnchoredMaid = (AnchoredEntityMaid) newMaidEntity;
-                            ChunkPos chunkPos = newMaidEntity.chunkPosition();
-                            ServerLevel targetLevel = Objects.requireNonNull(server.getLevel(event.getDimension()));
-                            targetLevel.getChunkSource().addRegionTicket(MAID_ANCHOR_TICKET, chunkPos, 3, chunkPos);
-                            Global.LOGGER.debug("女仆 {} 跨维度传送完成，启用新维度区块加载", maidId);
-                        }
-
-                    }
-                }
-            } catch (Exception e) {
-                Global.LOGGER.error("处理女仆跨维度传送事件时发生错误: {}", e.getMessage(), e);
             }
         }
     }
@@ -489,11 +478,11 @@ public class MaidSpellEventHandler {
         }
     }
 
-    /**
-     * 阻止由女仆 Psi 假玩家或 Psi 法术实体造成的玩家伤害
-     */
     private static final boolean PSI_LOADED = ModList.get().isLoaded("psi");
 
+    /**
+     * 阻止女仆 Psi 假玩家、女仆施放的 Psi 法术实体，以及女仆同步施法期间对玩家造成的伤害
+     */
     private static boolean shouldBlockMaidPsiPlayerDamage(LivingEntity target, DamageSource source) {
         if (!PSI_LOADED || !(target instanceof Player)) {
             return false;
@@ -503,11 +492,10 @@ public class MaidSpellEventHandler {
         if (isMaidPsiFakeCaster(causing) || isMaidPsiFakeCaster(direct)) {
             return true;
         }
-        if (direct != null && isPsiSpellEntity(direct)) {
+        if (isMaidPsiSpellEntity(causing) || isMaidPsiSpellEntity(direct)) {
             return true;
         }
-        Vec3 sourcePos = source.getSourcePosition();
-        return sourcePos != null && isNearActiveMaidPsiSpell(target.level(), sourcePos);
+        return PsiProvider.isCastingMaidPsiSpell();
     }
 
     private static boolean isMaidPsiFakeCaster(Entity entity) {
@@ -518,17 +506,11 @@ public class MaidSpellEventHandler {
         return PsiProvider.getMaidUuidFromCaster(fakePlayer) != null;
     }
 
-    private static boolean isPsiSpellEntity(Entity entity) {
-        if (entity == null) {
+    private static boolean isMaidPsiSpellEntity(Entity entity) {
+        if (!PSI_LOADED || entity == null) {
             return false;
         }
-        String type = entity.getType().builtInRegistryHolder().key().location().toString();
-        return type.startsWith("psi:") && type.contains("spell");
-    }
-
-    private static boolean isNearActiveMaidPsiSpell(Level level, Vec3 pos) {
-        return !level.getEntities((Entity) null, new AABB(pos, pos).inflate(3.0D),
-                entity -> isMaidPsiFakeCaster(entity) || isPsiSpellEntity(entity)).isEmpty();
+        return PsiProvider.isMaidPsiSpellEntity(entity);
     }
 
     private static String describeDamageEntity(Entity entity) {
@@ -540,10 +522,16 @@ public class MaidSpellEventHandler {
 
     @SubscribeEvent
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (!PSI_LOADED) {
+            return;
+        }
         Entity exploder = event.getExplosion().getDirectSourceEntity();
+        Entity indirect = event.getExplosion().getIndirectSourceEntity();
         boolean maidPsiExplosion = isMaidPsiFakeCaster(exploder)
-                || isPsiSpellEntity(exploder)
-                || isMaidPsiFakeCaster(event.getExplosion().getIndirectSourceEntity());
+                || isMaidPsiSpellEntity(exploder)
+                || isMaidPsiFakeCaster(indirect)
+                || isMaidPsiSpellEntity(indirect)
+                || PsiProvider.isCastingMaidPsiSpell();
         if (!maidPsiExplosion) {
             return;
         }
@@ -747,18 +735,24 @@ public class MaidSpellEventHandler {
         SpellBookManager.clearAll();
         MaidSuppressionZone.clear();
         WindSeekingBell.clearAwaitingResults();
+        FriendlyDamageHealthGuard.clear();
+        StellarWitchStarterMaid.clearCache();
     }
 
     private static void cleanupMaidBaubleRuntimeState(UUID maidId) {
         SoulBookBauble.cleanupMaid(maidId);
         WoundRimeBladeBauble.cleanupMaid(maidId);
         SilverCercisBauble.cleanupMaid(maidId);
+        DreamCatCrystalBauble.cleanupMaid(maidId);
+        SpringBloomReturnBauble.cleanupMaid(maidId);
+        DreamCrystalMaidEvents.cleanupMaid(maidId);
     }
 
     private static void clearBaubleRuntimeState() {
         SoulBookBauble.clearSession();
         WoundRimeBladeBauble.clearSession();
         SilverCercisBauble.clearSession();
+        SpringBloomReturnBauble.clearSession();
     }
 
     @SubscribeEvent

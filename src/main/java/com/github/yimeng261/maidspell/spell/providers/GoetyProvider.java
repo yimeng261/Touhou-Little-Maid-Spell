@@ -19,6 +19,7 @@ import com.Polarice3.Goety.api.items.magic.IWand;
 import com.Polarice3.Goety.api.magic.IChargingSpell;
 import com.Polarice3.Goety.api.magic.ISpell;
 import com.Polarice3.Goety.common.items.handler.FocusBagItemHandler;
+import com.github.yimeng261.maidspell.compat.goety.FocusBagHandlers;
 import com.Polarice3.Goety.common.items.magic.FocusBag;
 import com.Polarice3.Goety.common.magic.SpellStat;
 import com.Polarice3.Goety.utils.WandUtil;
@@ -50,7 +51,10 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
     protected List<ItemStack> collectSpellFromSingleSpellBook(ItemStack spellBook, EntityMaid maid) {
         List<ItemStack> availableFoci = new ArrayList<>();
         MaidGoetySpellData data = getData(maid);
-        FocusBagItemHandler bagHandler = FocusBagItemHandler.get(spellBook);
+        FocusBagItemHandler bagHandler = FocusBagHandlers.get(spellBook);
+        if (bagHandler == null) {
+            return availableFoci;
+        }
         // 遍历FocusBag中所有槽位的聚晶
         for (int i = 0; i < bagHandler.getSlots(); i++) {
             ItemStack focusStack = bagHandler.getStackInSlot(i);
@@ -102,7 +106,7 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidGoetySpellData data = getData(maid);
+        MaidGoetySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null || !isSpellBook(data.getSpellBook())) {
             return;
         }
@@ -119,11 +123,7 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        if (maid.isUsingItem()) {
-            maid.stopUsingItem();
-        }
-
-        MaidGoetySpellData data = getData(maid);
+        MaidGoetySpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             return;
         }
@@ -224,9 +224,18 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
 
         // 即时法术特殊处理（只有非蓄力法术才可能是即时的）
         if (castDuration <= 0 && !(spell instanceof IChargingSpell)) {
-            executeInstantSpell(maid, spell);
-            setCooldown(maid, spell);
-            resetCastingState(maid, data);
+            try {
+                executeInstantSpell(maid, spell);
+                SpringBloomReturnBauble.onSpellCast(
+                        maid,
+                        "goety",
+                        getSpellId(spell),
+                        data.getTarget()
+                );
+                setCooldown(maid, spell);
+            } finally {
+                resetCastingState(maid, data);
+            }
             return;
         }
 
@@ -242,7 +251,12 @@ public class GoetyProvider extends ISpellBookProvider<MaidGoetySpellData, ItemSt
 
         // 通用逻辑
         initiateCastingState(maid, spell, castDuration);
-        startSpellExecution(maid, spell);
+        try {
+            startSpellExecution(maid, spell);
+        } catch (RuntimeException e) {
+            resetCastingState(maid, data);
+            throw e;
+        }
     }
 
 

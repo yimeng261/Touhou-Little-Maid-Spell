@@ -9,11 +9,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -103,23 +107,46 @@ public final class RetreatTransition {
                     if (expired || !canTravel(entry)) {
                         // 客户端停止渲染、一直不回报遮屏时也照常传送
                         transfer(entry);
+                    } else {
+                        entry.player().resetFallDistance();
                     }
                 }
                 case TRANSFERRING -> {
                     if (expired) {
                         cancel(entry);
+                    } else {
+                        entry.player().resetFallDistance();
                     }
                 }
                 case ARRIVED -> {
                     ServerPlayer player = entry.player();
                     if (!player.isAlive() || player.level() != entry.target()) {
                         cancel(entry);
-                    } else if (expired && cancel(entry)) {
-                        // 客户端一直不回报地形就绪时遮屏随取消撤下，提示在这里补上
-                        entry.announceArrival().accept(player);
+                    } else if (expired) {
+                        if (cancel(entry)) {
+                            // 客户端一直不回报地形就绪时遮屏随取消撤下，提示在这里补上
+                            entry.announceArrival().accept(player);
+                        }
+                    } else {
+                        player.resetFallDistance();
+                        Vec3 motion = player.getDeltaMovement();
+                        if (motion.y < 0.0D) {
+                            player.setDeltaMovement(motion.x, 0.0D, motion.z);
+                        }
                     }
                 }
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        if (PENDING.isEmpty() || !(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (PENDING.containsKey(player.getUUID())
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            event.setCanceled(true);
         }
     }
 
@@ -132,6 +159,11 @@ public final class RetreatTransition {
                 && entry.player().level() == entry.target()) {
             entry.announceArrival().accept(entry.player());
         }
+    }
+
+    @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        PENDING.clear();
     }
 
     @SubscribeEvent

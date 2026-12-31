@@ -22,7 +22,7 @@ public abstract class PalmBlackHoleRippleAlignmentMixin {
         if (!(animated.getEntity() instanceof MagicalWinefoxBossEntity witch)
                 || !witch.isCastingPalmBlackHole()) return;
         for (PalmBlackHoleEntity ritual : witch.level().getEntitiesOfClass(PalmBlackHoleEntity.class,
-                witch.getBoundingBox().inflate(48), entity -> entity.belongsTo(witch))) {
+                witch.getBoundingBox().inflate(48, 256, 48), entity -> entity.belongsTo(witch))) {
             PalmBlackHoleRippleAlignment.align(animated.getCurrentModel(), ritual.visualAge(event.getPartialTick()));
             break;
         }

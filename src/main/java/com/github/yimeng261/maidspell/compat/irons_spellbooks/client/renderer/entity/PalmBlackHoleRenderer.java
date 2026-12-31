@@ -33,8 +33,8 @@ public class PalmBlackHoleRenderer extends SupernovaBlackHoleRenderer<PalmBlackH
     @Override protected void translateToCenter(PalmBlackHoleEntity entity, float partialTick, PoseStack poses) {
         if (locatorRender) return;
         PalmBlackHoleReleasePose release = LOCATOR_POSES.get(entity);
-        if (release == null || !release.isNearRelease()) {
-            // 释放之后才开始被追踪的实体，也能得到正确的设计朝向与大小。
+        if (release == null || !release.isNearRelease(PalmBlackHoleLocatorPose.expectedTopWorldScale())) {
+            // 释放之后才开始被追踪的实体，或动画滞后时，仍使用完整的设计顶点姿态。
             release = new PalmBlackHoleReleasePose(PalmBlackHoleTimeline.TOP_TICK,
                     new Vector3d(entity.getX(), entity.getY() + entity.visualHeight(PalmBlackHoleTimeline.TOP_TICK),
                             entity.getZ()), PalmBlackHoleLocatorPose.topPose(entity.releaseYaw()));

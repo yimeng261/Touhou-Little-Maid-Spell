@@ -40,14 +40,13 @@ final class WinefoxSpellMimic {
                             && player.getUUID().equals(maid.getOwnerUUID()))
                     .forEach(maid -> collectMaidSpells(maid, spells));
         }
+        spells.removeIf(data -> !(data.getSkill() instanceof AbstractSpell spell)
+                || !WinefoxBossSpells.canMimicSpell(spell));
         if (spells.isEmpty()) {
             return;
         }
         SkillData selected = spells.get(boss.getRandom().nextInt(spells.size()));
-        AbstractSpell spell = (AbstractSpell) selected.getSkill();
-        if (spell != null) {
-            boss.spells().castInstant(boss.getTarget(), spell, selected.getLevel());
-        }
+        boss.spells().castInstant(boss.getTarget(), (AbstractSpell) selected.getSkill(), selected.getLevel());
     }
 
     private static void collectPlayerSpells(Player player, List<SkillData> result) {

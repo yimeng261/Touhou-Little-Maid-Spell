@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
 
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.REMOTE;
+import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.awaitListed;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.nestedName;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.netherSpot;
 import static com.github.yimeng261.maidspell.stagewright.scenes.EnderPocketTest.pocketMaid;
@@ -66,10 +67,15 @@ class EnderPocketNetworkTest {
     void fullListStaysConnected(Game game, @Plot.Size(32) @Plot.Centered Plot plot, Player host, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
         ServerPlayer player = Players.host(ctx, host);
-        ctx.run(() -> {
-            for (int i = 0; i < 70; i++) {
-                pocketMaid(ctx, player, i % 10 - 5, 0, 3 + i / 10);
+        EntityMaid[] maids = ctx.get(() -> {
+            EntityMaid[] placed = new EntityMaid[70];
+            for (int i = 0; i < placed.length; i++) {
+                placed[i] = pocketMaid(ctx, player, i % 10 - 5, 0, 3 + i / 10);
             }
+            return placed;
+        });
+        awaitListed(ctx, player, maids);
+        ctx.run(() -> {
             player.connection.send(new S2CEnderPocketMaidList(EnderPocketService.getPlayerEnderPocketMaids(player), false));
         });
         ctx.ticks(40);
@@ -109,8 +115,9 @@ class EnderPocketNetworkTest {
     void deepNameStaysConnected(Game game, @Plot.Size(32) @Plot.Centered Plot plot, Player host, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter);
         ServerPlayer player = Players.host(ctx, host);
+        EntityMaid maid = ctx.get(() -> pocketMaid(ctx, player, 0, 0, REMOTE));
+        awaitListed(ctx, player, maid);
         ctx.run(() -> {
-            EntityMaid maid = pocketMaid(ctx, player, 0, 0, REMOTE);
             maid.setCustomName(nestedName(300));
             player.connection.send(new S2CEnderPocketMaidList(EnderPocketService.getPlayerEnderPocketMaids(player), false));
         });

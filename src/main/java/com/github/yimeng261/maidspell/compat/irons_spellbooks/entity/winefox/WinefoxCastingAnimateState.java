@@ -34,7 +34,8 @@ public class WinefoxCastingAnimateState implements IMagicCastingState {
     }
 
     /**
-     * TLM 用它做「这一帧跳过本 provider」的钩子，跳过后自己清零。我们不拿它当开关用，恒为 false。
+     * TLM 用它做「这一帧跳过本 provider」的钩子，跳过后自己清零。provider 在相位为 NONE 且正在施法时
+     * 每帧置位，把 magic_casting 通道让给 ISS 施法动画。
      */
     @Override
     public boolean isCancelled() {

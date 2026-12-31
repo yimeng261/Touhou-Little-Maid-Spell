@@ -1,7 +1,7 @@
 package com.github.yimeng261.maidspell.coremod;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
-import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import com.github.yimeng261.maidspell.utils.MaidHardRemovalProtection;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.world.entity.Entity;
@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 final class AnchorIndexWriteGuard {
     private static final ReferenceQueue<Object> COLLECTED = new ReferenceQueue<>();
-    private static final Map<Identity, Index> INDEXES = new ConcurrentHashMap<>();
+    private static final Map<LookupKey, Index> INDEXES = new ConcurrentHashMap<>();
+    private static final ThreadLocal<ProbeKey> PROBE_KEY = ThreadLocal.withInitial(ProbeKey::new);
 
     private AnchorIndexWriteGuard() {}
 
@@ -52,7 +53,7 @@ final class AnchorIndexWriteGuard {
     static boolean protects(Object value) {
         if (value instanceof AnchorTrackedIndexEntry entry) value = entry.maidspell$trackedEntity();
         if (value instanceof EntityMaid maid) {
-            return maid.level().isClientSide() ? ClientMaidRemovalGuard.protectsIndex(maid)
+            return maid.level().isClientSide() ? ClientMaidRemovalBridge.protectsIndex(maid)
                     : MaidHardRemovalProtection.isRegisteredForIndexGuard(maid) && !MaidHardRemovalProtection.isRemovalAuthorized(maid);
         }
         if (value instanceof EntitySection<?> section) {
@@ -97,7 +98,7 @@ final class AnchorIndexWriteGuard {
 
         // 有锚定女仆时不允许外部代码替换世界持有的索引对象；原版的初始化与生命周期写入不经过这个调用点。
         if (!MaidHardRemovalProtection.hasRegisteredAnchors()
-                && !(net.neoforged.fml.loading.FMLEnvironment.dist.isClient() && ClientMaidRemovalGuard.hasProtectedIndexes())) {
+                && !ClientMaidRemovalBridge.hasProtectedIndexes()) {
             if (plainSet) observe(owner, slot, candidate);
             return true;
         }
@@ -216,7 +217,13 @@ final class AnchorIndexWriteGuard {
     private static Index find(Object value) {
         if (value == null || INDEXES.isEmpty()) return null;
         expunge();
-        return INDEXES.get(new Identity(value, null));
+        ProbeKey probe = PROBE_KEY.get();
+        probe.set(value);
+        try {
+            return INDEXES.get(probe);
+        } finally {
+            probe.clear();
+        }
     }
 
     private static void expunge() {
@@ -226,7 +233,34 @@ final class AnchorIndexWriteGuard {
 
     private record Index(WeakReference<Object> owner, WeakReference<Object> root, String slot, boolean view) {}
 
-    private static final class Identity extends WeakReference<Object> {
+    private interface LookupKey {
+        Object target();
+        int identityHash();
+    }
+
+    private static final class ProbeKey implements LookupKey {
+        private Object target;
+        private int hash;
+
+        void set(Object value) {
+            this.target = value;
+            this.hash = System.identityHashCode(value);
+        }
+
+        void clear() {
+            this.target = null;
+        }
+
+        @Override public Object target() { return target; }
+        @Override public int identityHash() { return hash; }
+        @Override public int hashCode() { return hash; }
+
+        @Override public boolean equals(Object other) {
+            return other == this || other instanceof LookupKey key && target != null && target == key.target();
+        }
+    }
+
+    private static final class Identity extends WeakReference<Object> implements LookupKey {
         private final int hash;
 
         private Identity(Object value, ReferenceQueue<Object> queue) {
@@ -234,10 +268,15 @@ final class AnchorIndexWriteGuard {
             this.hash = System.identityHashCode(value);
         }
 
+        @Override public Object target() { return get(); }
+        @Override public int identityHash() { return hash; }
         @Override public int hashCode() { return hash; }
 
         @Override public boolean equals(Object other) {
-            return other == this || other instanceof Identity identity && get() != null && get() == identity.get();
+            if (other == this) return true;
+            if (!(other instanceof LookupKey key)) return false;
+            Object self = get();
+            return self != null && self == key.target();
         }
     }
 }

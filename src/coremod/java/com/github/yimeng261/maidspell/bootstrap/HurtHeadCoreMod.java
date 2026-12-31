@@ -68,6 +68,8 @@ public final class HurtHeadCoreMod implements ICoreMod {
             "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;F)Ljava/lang/Boolean;";
     private static final String HOOK_EXIT = "maidspell$exitHurtHook";
     private static final String HOOK_EXIT_DESC = "(Lnet/minecraft/world/entity/LivingEntity;)V";
+    private static final String HOOK_EXIT_WITH_RESULT = "maidspell$exitHurtHookWithResult";
+    private static final String HOOK_EXIT_WITH_RESULT_DESC = "(Lnet/minecraft/world/entity/LivingEntity;Ljava/lang/Boolean;)Z";
 
     @Override
     public Iterable<? extends ITransformer<?>> getTransformers() {
@@ -101,13 +103,13 @@ public final class HurtHeadCoreMod implements ICoreMod {
     /**
      * 只读类头和方法签名，记录父类关系与声明了 hurt 的类。
      */
-    private static final class HierarchyScan {
+    static final class HierarchyScan {
         private final Map<String, String> superClasses = new HashMap<>();
         private final Set<String> hurtDeclarers = new HashSet<>();
         private final Map<String, Boolean> livingCache = new HashMap<>();
-        private final Set<String> anchorWriters = new LinkedHashSet<>();
+        final Set<String> anchorWriters = new LinkedHashSet<>();
 
-        private void scanRoot(Path root) {
+        void scanRoot(Path root) {
             try (Stream<Path> paths = Files.walk(root)) {
                 paths.filter(path -> {
                             String name = path.toString();
@@ -164,7 +166,7 @@ public final class HurtHeadCoreMod implements ICoreMod {
             }
         }
 
-        private Set<String> findTargets() {
+        Set<String> findTargets() {
             Set<String> targets = new TreeSet<>();
             for (String className : this.hurtDeclarers) {
                 if (isLiving(className)) {
@@ -295,16 +297,10 @@ public final class HurtHeadCoreMod implements ICoreMod {
 
         @Override
         public MethodNode transform(MethodNode methodNode, ITransformerVotingContext context) {
-            if ((methodNode.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
-                    || hasEnterHook(methodNode)) {
-                return methodNode;
-            }
             try {
-                injectExit(methodNode);
-                injectExceptionExit(methodNode);
-                injectHead(methodNode);
-                methodNode.maxStack += 4;
-                LOGGER.debug("[MaidSpell/Coremod] 已插桩 hurt: {}（{}）", context.getClassName(), context.getReason());
+                if (instrumentHurt(methodNode)) {
+                    LOGGER.debug("[MaidSpell/Coremod] 已插桩 hurt: {}（{}）", context.getClassName(), context.getReason());
+                }
             } catch (RuntimeException exception) {
                 LOGGER.error("[MaidSpell/Coremod] 插桩 {} 的 hurt 失败", context.getClassName(), exception);
             }
@@ -332,6 +328,17 @@ public final class HurtHeadCoreMod implements ICoreMod {
         }
     }
 
+    static boolean instrumentHurt(MethodNode methodNode) {
+        if ((methodNode.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || hasEnterHook(methodNode)) {
+            return false;
+        }
+        injectExit(methodNode);
+        injectExceptionExit(methodNode);
+        injectHead(methodNode);
+        methodNode.maxStack += 4;
+        return true;
+    }
+
     private static boolean hasEnterHook(MethodNode methodNode) {
         for (AbstractInsnNode instruction : methodNode.instructions) {
             if (instruction instanceof MethodInsnNode methodInsn
@@ -357,8 +364,8 @@ public final class HurtHeadCoreMod implements ICoreMod {
         injection.add(new InsnNode(Opcodes.DUP));
         injection.add(new JumpInsnNode(Opcodes.IFNULL, continueLabel));
         injection.add(new VarInsnNode(Opcodes.ALOAD, 0));
-        injection.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, HOOK_EXIT, HOOK_EXIT_DESC, false));
-        injection.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/Boolean", "booleanValue", "()Z", false));
+        injection.add(new InsnNode(Opcodes.SWAP));
+        injection.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, HOOK_EXIT_WITH_RESULT, HOOK_EXIT_WITH_RESULT_DESC, false));
         injection.add(new InsnNode(Opcodes.IRETURN));
         injection.add(continueLabel);
         injection.add(new InsnNode(Opcodes.POP));

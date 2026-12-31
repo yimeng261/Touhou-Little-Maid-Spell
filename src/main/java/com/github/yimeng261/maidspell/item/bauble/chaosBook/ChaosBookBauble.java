@@ -79,35 +79,25 @@ public class ChaosBookBauble implements IMaidBauble {
                 return null;
             }
 
-            if (source instanceof InfoDamageSource infoDamage) {
-                if ("chaos_book".equals(infoDamage.msg_type)) {
-                    pushChaosDamage(target);
-                    try {
-                        InfoDamageSource newDamageSource = InfoDamageSource.create(target.level(), "chaos_book2", infoDamage.damage_source);
-                        target.setInvulnerable(false);
-                        target.invulnerableTime = 0;
-                        target.hurt(newDamageSource, amount);
-                        event.setNewDamage(0);
-                    } finally {
-                        target.invulnerableTime = 0;
-                        target.setInvulnerable(false);
-                        popChaosDamage(target);
-                    }
-                }
-            } else {
+            if (!(source instanceof InfoDamageSource)) {
                 pushChaosDamage(target);
+                boolean previousInvulnerable = target.isInvulnerable();
                 try {
-                    int n = Config.chaosBookDamageSplitCount;
+                    int n = Math.max(1, Config.chaosBookDamageSplitCount);
                     InfoDamageSource newDamageSource = InfoDamageSource.create(target.level(), "chaos_book", source);
                     float finalAmount = Math.max(amount / n, (float) Config.chaosBookMinSplitDamage);
                     for (int i = 0; i < n; i++) {
+                        if (!target.isAlive() || target.isDeadOrDying() || target.isRemoved()) {
+                            break;
+                        }
                         target.setInvulnerable(false);
                         target.invulnerableTime = 0;
                         target.hurt(newDamageSource, finalAmount);
                     }
                     event.setNewDamage(0);
                 } finally {
-                    target.setInvulnerable(false);
+                    // 混沌之书仍能打穿 Invulnerable:1b 的无敌实体，结算后恢复其持久化的无敌标志。
+                    target.setInvulnerable(previousInvulnerable);
                     target.invulnerableTime = 0;
                     popChaosDamage(target);
                 }

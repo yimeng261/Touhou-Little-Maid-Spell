@@ -249,6 +249,10 @@ public final class WinefoxDialogue {
                     "dialogue.touhou_little_maid_spell.winefox.first_seven_star_guidance");
             case SPELLBREAKING_ECHO -> Component.translatable(
                     "dialogue.touhou_little_maid_spell.winefox.first_spellbreaking_echo");
+            case ASTRAL_FORESIGHT -> Component.translatable(
+                    "dialogue.touhou_little_maid_spell.winefox.first_astral_foresight");
+            case STELLAR_MIRAGE -> Component.translatable(
+                    "dialogue.touhou_little_maid_spell.winefox.first_stellar_mirage");
             default -> null;
         };
     }

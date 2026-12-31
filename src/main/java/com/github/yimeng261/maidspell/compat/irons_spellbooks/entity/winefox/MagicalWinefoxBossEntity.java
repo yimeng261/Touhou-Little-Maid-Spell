@@ -10,8 +10,6 @@ import com.github.tartaricacid.touhoulittlemaid.api.animation.IMagicCastingState
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
-import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
-import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
 import com.github.yimeng261.maidspell.client.animation.MagicCastingAnimateState;
 import com.github.yimeng261.maidspell.client.spell.CastingAnimateStateAccessor;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.DelayedServerTasks;
@@ -24,6 +22,7 @@ import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpel
 import com.github.yimeng261.maidspell.effect.StaranchorStunEffect;
 import com.github.yimeng261.maidspell.effect.MaidSpellEffects;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SwordPrisonSpell;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell.StellarMirageEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ModifiedTeleportSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.StarShadowStrikeSpell;
 import com.github.yimeng261.maidspell.mixin.accessor.LivingEntityHealthAccessor;
@@ -48,7 +47,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -138,7 +136,6 @@ import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.event.EventHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -157,9 +154,13 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     private static final String RETIRED_MAID_VANILLA_INVULNERABLE_TAG = "MaidSpellWinefoxRetiredVanillaInvulnerable";
     private static final String RETIRED_MAID_NO_GRAVITY_TAG = "MaidSpellWinefoxRetiredNoGravity";
     private static final String RETIRED_MAID_SITTING_TAG = "MaidSpellWinefoxRetiredSitting";
+    private static final String RETIRED_MAID_TASK_TAG = "MaidSpellWinefoxRetiredTask";
+    private static final String RETIRED_MAID_ORPHAN_CHECKS_TAG = "MaidSpellWinefoxRetiredOrphanChecks";
     private static final String RETIRED_MAID_X_TAG = "MaidSpellWinefoxRetiredX";
     private static final String RETIRED_MAID_Y_TAG = "MaidSpellWinefoxRetiredY";
     private static final String RETIRED_MAID_Z_TAG = "MaidSpellWinefoxRetiredZ";
+    private static final String RETIRED_MAIDS_TAG = "WinefoxRetiredMaids";
+    private static final int RETIRED_MAID_ORPHAN_GRACE_CHECKS = 2;
 
     /** 已听过初见台词的玩家；落 NBT 以免区块卸载后重复播报。 */
     private static final String GREETED_PLAYERS_TAG = "WinefoxGreetedPlayers";
@@ -186,7 +187,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TRANSITIONING =
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
-    /** 玩家挑战结束后播放的行礼主动画。 */
+    /** 玩家挑战结束后播放的行礼动画（走 magic_casting 通道，压过主手持物动画）。 */
     private static final EntityDataAccessor<Boolean> CURTSYING =
         SynchedEntityData.defineId(MagicalWinefoxBossEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -213,7 +214,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     private static final int DEFEAT_RETURN_HOME_TICKS = WinefoxAction.DEFEAT.durationTicks();
 
     /** 玩家挑战结束后的行礼动画时长。 */
-    private static final int CURTSY_RETURN_HOME_TICKS = 6 * 20;
+    private static final int CURTSY_RETURN_HOME_TICKS = WinefoxAction.CURTSY.durationTicks();
 
     /** 驯服先需两场非限制胜利，之后再赢一场女仆零伤害且玩家伤害占比超过 60% 的战斗。 */
     private static final float VOW_PLAYER_DAMAGE_SHARE = 0.60F;
@@ -285,6 +286,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     private static final double SEATED_HOVER_OFFSET = 0.5D;
     /** 邀战和女仆代主人先动手共用的最大距离。 */
     private static final double CHALLENGER_MAX_DISTANCE = 48.0D;
+    private static final double RETIRED_MAID_SCAN_RANGE = CHALLENGER_MAX_DISTANCE + 16.0D;
     private static final double PHASE_ONE_VERTICAL_SPEED = 0.04D;
     /** 二阶段的爬升/沉降上限。比一阶段宽一档，追人时不至于被高度拖住。 */
     private static final double PHASE_TWO_VERTICAL_SPEED = 0.25D;
@@ -741,8 +743,9 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                 byte corrected = (byte) (flags & ~NO_AI_FLAG_BIT);
                 BossLifecycleAccess.withDataWrite(this,
                     () -> this.entityData.set(MobFlagsAccessor.maidspell$getMobFlagsAccessor(), corrected));
+                return true;
             }
-            return true;
+            return false;
         }
         return accessor == BOSS_MAX_HEALTH || accessor == ENCOUNTER_STATE
             || accessor == REWARD_STATE || accessor == ENCOUNTER_SERIAL;
@@ -1759,6 +1762,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
         this.tickActionEvents();
         this.tickChallengeStart();
+        if (this.tickCount % 20 == 0) this.restoreChallengeActiveMark();
         this.tickVow();
         this.tickGreeting();
         this.tickRetiredMaids();
@@ -2149,7 +2153,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      */
     private void adoptChallengeFrom(Player owner) {
         this.challengerId = owner.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(this.getServer(), owner.getUUID());
+        this.markChallengeActive(owner.getUUID());
         this.hasStartedChallenge = true;
         this.resetBattleTally();
         this.entityData.set(RESTRICTED, false);
@@ -2408,6 +2412,9 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.cancelSwordPrisonCombo();
         this.cancelCast();
         this.cancelSpearThrow();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            StellarMirageEntity.shatterForCaster(serverLevel, this);
+        }
         this.entityData.set(SWORD_PRISON_RECOVERING, false);
         // 完成状态切换，但不释放被打断的击退。
         if (this.isTransitioning()) {
@@ -2768,6 +2775,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     /**
      * 誓约动画出手后延迟发放已绑定主人的魂符和蛋糕。
      * 延迟任务按 UUID 重新查玩家，避免捕获可能卸载的实体。
+     * 挑战者不在线也照常写入待发放标记，重新登录时由登录事件补发魂符和蛋糕。
      */
     private void throwVowCharm() {
         if (this.level().isClientSide || this.vowCharmGiven || this.vowPlayerId == null) {
@@ -2776,32 +2784,20 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        this.vowCharmGiven = true;
         UUID playerId = this.vowPlayerId;
+        this.vowCharmGiven = true;
+        // 标记存在服务端存档里只认 UUID，玩家不在线或随后停服，重登时都由登录事件补发。
+        WinefoxChallengeProgress.markPendingVowCharm(serverLevel.getServer(), playerId);
         // 出手的观感：信物从她手边飞出，散一段星尘；到手时在玩家身上再补一次。
         serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(0.8D), this.getZ(),
             12, 0.25D, 0.25D, 0.25D, 0.02D);
         this.playSound(SoundEvents.ENDER_EYE_LAUNCH, 1.0F, 1.4F);
         DelayedServerTasks.schedule(serverLevel, VOW_CHARM_FLIGHT_TICKS, () -> {
-            // 玩家可能在延迟期间下线。
+            // 玩家可能在延迟期间下线；下线时待发放标记仍在存档里，重登时补发。
             ServerPlayer receiver = serverLevel.getServer().getPlayerList().getPlayer(playerId);
-            if (receiver == null) {
-                return;
+            if (receiver != null) {
+                WinefoxChallengeProgress.deliverPendingVowCharm(receiver);
             }
-            ItemStack soulCharm = StellarWitchStarterMaid.createSoulCharm(playerId);
-            if (!soulCharm.isEmpty()) {
-                ItemHandlerHelper.giveItemToPlayer(receiver, soulCharm);
-            } else {
-                // 模板缺失时给替代信物并提示玩家。
-                ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(InitItems.SMART_SLAB_EMPTY.get()));
-                receiver.displayClientMessage(Component.translatable(
-                        "entity.touhou_little_maid_spell.stellar_witch.vow_gift_missing"), false);
-            }
-            // 蛋糕始终发放；模板缺失时上面的空魂符代替已装魂符。
-            ItemHandlerHelper.giveItemToPlayer(receiver, new ItemStack(Items.CAKE));
-            serverLevel.sendParticles(ParticleTypes.END_ROD,
-                receiver.getX(), receiver.getY(0.9D), receiver.getZ(),
-                16, 0.3D, 0.4D, 0.3D, 0.02D);
         });
     }
 
@@ -2913,7 +2909,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         // 同 adoptChallengeFrom：不置空交易表，只把交易界面收掉。
         this.setTradingPlayer(null);
         this.challengerId = challenger.getUUID();
-        WinefoxChallengeProgress.markChallengeActive(this.getServer(), challenger.getUUID());
+        this.markChallengeActive(challenger.getUUID());
         this.challengeStartTicks = WinefoxAction.CURTSY_COMBAT.durationTicks();
         this.beginAction(WinefoxAction.CURTSY_COMBAT);
         this.level().playSound(null, this.blockPosition(),
@@ -2938,7 +2934,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (challenger == null || !challenger.isAlive() || challenger.isSpectator()
             || this.distanceToSqr(challenger) > CHALLENGER_MAX_DISTANCE * CHALLENGER_MAX_DISTANCE
             || challenger.getHealth() <= duelSurvivalFloor()) {
-            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId);
+            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
             this.challengerId = null;
             // 表演中途作废也要把动作收掉：动作是同步值，挂着不放，magic_casting 通道就会继续拿这段行礼
             // 盖住她回坐姿后的 sit，玩家看到的是一边坐着一边鞠躬。
@@ -3311,18 +3307,65 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     private static boolean maidspell$isCaptureCall() {
-        return CAPTURE_CALL_WALKER.walk(frames -> frames
-            .limit(20)
-            .filter(frame -> frame.getDeclaringClass() != MagicalWinefoxBossEntity.class)
-            .map(StackWalker.StackFrame::getMethodName)
-            .map(name -> name.toLowerCase(Locale.ROOT))
-            .anyMatch(name -> maidspell$isCaptureMethod(name)));
+        return CAPTURE_CALL_WALKER.walk(frames -> {
+            int visited = 0;
+            Iterator<StackWalker.StackFrame> iterator = frames.iterator();
+            while (iterator.hasNext() && visited < 16) {
+                StackWalker.StackFrame frame = iterator.next();
+                visited++;
+                Class<?> declaringClass = frame.getDeclaringClass();
+                if (declaringClass == MagicalWinefoxBossEntity.class) {
+                    continue;
+                }
+                String className = declaringClass.getName();
+                if (className.startsWith("net.minecraft.server.MinecraftServer")
+                    || className.startsWith("net.minecraft.server.level.ServerLevel")) {
+                    return false;
+                }
+                if (className.startsWith("net.minecraft.")
+                    || className.startsWith("net.neoforged.")
+                    || className.startsWith("java.")
+                    || className.startsWith("jdk.")
+                    || className.startsWith("com.github.yimeng261.maidspell.")
+                    || className.startsWith("io.redspace.ironsspellbooks.")) {
+                    continue;
+                }
+                if (maidspell$isCaptureMethod(frame.getMethodName())) {
+                    return true;
+                }
+            }
+            return false;
+        });
     }
 
-    private static boolean maidspell$isCaptureMethod(String methodName) {
-        return methodName.contains("capture")
-            || methodName.contains("imprison")
-            || methodName.contains("confine");
+    static boolean maidspell$isCaptureMethod(String methodName) {
+        return maidspell$containsIgnoreCase(methodName, "capture")
+            || maidspell$containsIgnoreCase(methodName, "imprison")
+            || maidspell$containsIgnoreCase(methodName, "confine");
+    }
+
+    private static boolean maidspell$containsIgnoreCase(String text, String needleLower) {
+        if (text == null || text.length() < needleLower.length()) {
+            return false;
+        }
+        int limit = text.length() - needleLower.length();
+        for (int start = 0; start <= limit; start++) {
+            boolean matched = true;
+            for (int offset = 0; offset < needleLower.length(); offset++) {
+                char c = text.charAt(start + offset);
+                if (c >= 'A' && c <= 'Z') {
+                    c = (char) (c + ('a' - 'A'));
+                }
+                if (c != needleLower.charAt(offset)) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -3896,7 +3939,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.maidspell$setEncounterState(WinefoxEncounterState.SEATED);
         this.entityData.set(CURTSYING, false);
         this.entityData.set(BATTLE_MUSIC, false);
-        WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId);
+        WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
         this.challengerId = null;
         this.challengeStartTicks = 0;
         this.clearAction();
@@ -4050,8 +4093,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * A maid that reaches the duel floor is withdrawn in place rather than killed. The player
-     * may continue the duel, so this deliberately does not call {@link #finishCombat(boolean)}.
+     * 女仆血量降到决斗地板时原地退场而不是被击杀。玩家还能继续决斗，
+     * 所以这里故意不调用 {@link #finishCombat(boolean)}。
      */
     void retireMaidFromChallenge(EntityMaid maid) {
         if (this.level().isClientSide || maid == null || maid.level() != this.level()) {
@@ -4060,7 +4103,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (this.getTarget() == maid) {
             this.setTarget(null);
         }
-        this.clearMaidCombatState(maid);
+        clearMaidCombatState(maid);
         maid.setHealth(duelSurvivalFloor());
         maid.clearFire();
         for (MobEffectInstance effect : List.copyOf(maid.getActiveEffects())) {
@@ -4076,12 +4119,16 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             persistent.putBoolean(RETIRED_MAID_VANILLA_INVULNERABLE_TAG, maid.isInvulnerable());
             persistent.putBoolean(RETIRED_MAID_NO_GRAVITY_TAG, maid.isNoGravity());
             persistent.putBoolean(RETIRED_MAID_SITTING_TAG, maid.isMaidInSittingPose());
+            if (maid.getTask() != null && maid.getTask().getUid() != null) {
+                persistent.putString(RETIRED_MAID_TASK_TAG, maid.getTask().getUid().toString());
+            }
             persistent.putUUID(RETIRED_MAID_BOSS_TAG, this.getUUID());
             persistent.putDouble(RETIRED_MAID_X_TAG, maid.getX());
             persistent.putDouble(RETIRED_MAID_Y_TAG, maid.getY());
             persistent.putDouble(RETIRED_MAID_Z_TAG, maid.getZ());
             persistent.putBoolean(RETIRED_MAID_TAG, true);
         }
+        persistent.remove(RETIRED_MAID_ORPHAN_CHECKS_TAG);
         this.retiredMaidIds.add(maid.getUUID());
         setRetiredState(maid, true);
         // 坐下时切到空闲，停止不受坐姿约束的远程任务。
@@ -4095,30 +4142,42 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         maid.setNoGravity(true);
     }
 
-    /** Keep defeated maids fixed in place while their owner's challenge is still active. */
+    private boolean isRetiredMaintenanceActive() {
+        return !this.isSeated()
+            && (this.isBattleActive() || this.isDefeated() || this.returnHomeTicks > 0);
+    }
+
+    /** 主人的挑战仍在进行时，把已退场的女仆固定在原地。 */
     private void tickRetiredMaids() {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        for (EntityMaid maid : serverLevel.getEntitiesOfClass(EntityMaid.class,
-            this.getBoundingBox().inflate(128.0D), maid -> this.isRetiredByThisBoss(maid)
-                || this.isBattleActive() && this.isChallengeParticipant(maid)
-                    && !isRetiredMaid(maid) && maid.isAlive() && maid.getHealth() <= duelSurvivalFloor())) {
-            if (this.isRetiredByThisBoss(maid)) {
-                this.retiredMaidIds.add(maid.getUUID());
-            } else {
-                // 伤害事件已经写完血量，才在 tick 里让女仆退场。
-                this.retireMaidFromChallenge(maid);
+        boolean challengeActive = this.isRetiredMaintenanceActive();
+        if (!challengeActive && this.retiredMaidIds.isEmpty()) {
+            return;
+        }
+        if (this.isBattleActive()) {
+            for (EntityMaid maid : serverLevel.getEntitiesOfClass(EntityMaid.class,
+                this.getBoundingBox().inflate(RETIRED_MAID_SCAN_RANGE), maid -> this.isRetiredByThisBoss(maid)
+                    || this.isChallengeParticipant(maid)
+                        && !isRetiredMaid(maid) && maid.isAlive() && maid.getHealth() <= duelSurvivalFloor())) {
+                if (this.isRetiredByThisBoss(maid)) {
+                    this.retiredMaidIds.add(maid.getUUID());
+                } else {
+                    // 伤害事件已经写完血量，才在 tick 里让女仆退场。
+                    this.retireMaidFromChallenge(maid);
+                }
             }
         }
 
-        boolean challengeActive = !this.isSeated()
-            && (this.isBattleActive() || this.isDefeated() || this.returnHomeTicks > 0);
         Iterator<UUID> iterator = this.retiredMaidIds.iterator();
         while (iterator.hasNext()) {
             UUID maidId = iterator.next();
             Entity entity = serverLevel.getEntity(maidId);
             if (!(entity instanceof EntityMaid maid) || maid.isRemoved()) {
+                if (!challengeActive) {
+                    iterator.remove();
+                }
                 continue;
             }
             if (!this.isRetiredByThisBoss(maid)) {
@@ -4135,9 +4194,45 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                     this.setTarget(null);
                 }
             } else {
-                this.restoreRetiredMaid(maid);
+                restoreRetiredMaidState(maid);
                 iterator.remove();
             }
+        }
+    }
+
+    /**
+     * 女仆侧孤儿劝退标记自愈：对应酒狐已加载但已移除或不在挑战中（如已回到秋千）时立即恢复；
+     * 酒狐未加载时连续多次低频巡检仍找不到才恢复。恢复即解除劝退锁定并还原原工作模式，防止女仆永久变砖。
+     */
+    public static void healOrphanRetiredMaid(EntityMaid maid) {
+        if (maid == null || !(maid.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        CompoundTag persistent = maid.getPersistentData();
+        if (!persistent.getBoolean(RETIRED_MAID_TAG)) {
+            setRetiredState(maid, false);
+            return;
+        }
+        if (!persistent.hasUUID(RETIRED_MAID_BOSS_TAG)) {
+            restoreRetiredMaidState(maid);
+            return;
+        }
+        UUID bossId = persistent.getUUID(RETIRED_MAID_BOSS_TAG);
+        Entity bossEntity = serverLevel.getEntity(bossId);
+        if (bossEntity instanceof MagicalWinefoxBossEntity boss) {
+            if (!boss.isRemoved() && boss.isRetiredMaintenanceActive()) {
+                persistent.remove(RETIRED_MAID_ORPHAN_CHECKS_TAG);
+                boss.retiredMaidIds.add(maid.getUUID());
+                return;
+            }
+            restoreRetiredMaidState(maid);
+            return;
+        }
+        int orphanChecks = persistent.getInt(RETIRED_MAID_ORPHAN_CHECKS_TAG) + 1;
+        if (orphanChecks >= RETIRED_MAID_ORPHAN_GRACE_CHECKS) {
+            restoreRetiredMaidState(maid);
+        } else {
+            persistent.putInt(RETIRED_MAID_ORPHAN_CHECKS_TAG, orphanChecks);
         }
     }
 
@@ -4188,7 +4283,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     private void maintainRetiredMaid(EntityMaid maid) {
         setRetiredState(maid, true);
-        this.clearMaidCombatState(maid);
+        clearMaidCombatState(maid);
         // 万一主人趁这一场还没结束又把任务改回战斗类，这里再按一次。
         setIdleWorkMode(maid);
         maid.setHealth(duelSurvivalFloor());
@@ -4201,6 +4296,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         maid.resetFallDistance();
 
         CompoundTag persistent = maid.getPersistentData();
+        persistent.remove(RETIRED_MAID_ORPHAN_CHECKS_TAG);
         if (!persistent.contains(RETIRED_MAID_X_TAG, Tag.TAG_DOUBLE)
             || !persistent.contains(RETIRED_MAID_Y_TAG, Tag.TAG_DOUBLE)
             || !persistent.contains(RETIRED_MAID_Z_TAG, Tag.TAG_DOUBLE)) {
@@ -4213,14 +4309,21 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
     }
 
-    private void restoreRetiredMaid(EntityMaid maid) {
+    public static void restoreRetiredMaidState(EntityMaid maid) {
         CompoundTag persistent = maid.getPersistentData();
-        this.clearMaidCombatState(maid);
+        clearMaidCombatState(maid);
         setRetiredState(maid, false);
         maid.setEntityInvulnerable(persistent.getBoolean(RETIRED_MAID_INVULNERABLE_TAG));
         maid.setInvulnerable(persistent.getBoolean(RETIRED_MAID_VANILLA_INVULNERABLE_TAG));
         maid.setNoGravity(persistent.getBoolean(RETIRED_MAID_NO_GRAVITY_TAG));
         maid.setInSittingPose(persistent.getBoolean(RETIRED_MAID_SITTING_TAG));
+        String savedTask = persistent.getString(RETIRED_MAID_TASK_TAG);
+        if (!savedTask.isEmpty()) {
+            ResourceLocation taskUid = ResourceLocation.tryParse(savedTask);
+            if (taskUid != null) {
+                TaskManager.findTask(taskUid).ifPresent(maid::setTask);
+            }
+        }
         maid.setDeltaMovement(Vec3.ZERO);
         maid.resetFallDistance();
         persistent.remove(RETIRED_MAID_TAG);
@@ -4229,6 +4332,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         persistent.remove(RETIRED_MAID_VANILLA_INVULNERABLE_TAG);
         persistent.remove(RETIRED_MAID_NO_GRAVITY_TAG);
         persistent.remove(RETIRED_MAID_SITTING_TAG);
+        persistent.remove(RETIRED_MAID_TASK_TAG);
+        persistent.remove(RETIRED_MAID_ORPHAN_CHECKS_TAG);
         persistent.remove(RETIRED_MAID_X_TAG);
         persistent.remove(RETIRED_MAID_Y_TAG);
         persistent.remove(RETIRED_MAID_Z_TAG);
@@ -4240,21 +4345,21 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         for (EntityMaid maid : serverLevel.getEntitiesOfClass(EntityMaid.class,
-            this.getBoundingBox().inflate(128.0D), this::isRetiredByThisBoss)) {
+            this.getBoundingBox().inflate(RETIRED_MAID_SCAN_RANGE), this::isRetiredByThisBoss)) {
             this.retiredMaidIds.add(maid.getUUID());
         }
         Iterator<UUID> iterator = this.retiredMaidIds.iterator();
         while (iterator.hasNext()) {
             Entity entity = serverLevel.getEntity(iterator.next());
             if (entity instanceof EntityMaid maid && this.isRetiredByThisBoss(maid)) {
-                this.restoreRetiredMaid(maid);
-                iterator.remove();
+                restoreRetiredMaidState(maid);
             }
+            iterator.remove();
         }
     }
 
-    /** Remove only the boss-related target memory from one maid. */
-    private void clearMaidCombatState(EntityMaid maid) {
+    /** 只清掉一名女仆与酒狐战斗相关的目标和寻路记忆。 */
+    private static void clearMaidCombatState(EntityMaid maid) {
         maid.setTarget(null);
         maid.setLastHurtByMob(null);
         maid.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
@@ -4272,7 +4377,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         for (EntityMaid maid : serverLevel.getEntitiesOfClass(EntityMaid.class,
             this.getBoundingBox().inflate(128.0D), maid -> maid.getTarget() == this
                 || maid.getLastHurtByMob() == this)) {
-            this.clearMaidCombatState(maid);
+            clearMaidCombatState(maid);
         }
     }
 
@@ -4310,15 +4415,20 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     }
 
     /**
-     * 实体加入世界时补记挑战中标记。挑战者和阶段随实体存档，进度存档里的标记可能对不上：
-     * 旧版本记在玩家身上的标记升级时已丢弃，崩服时实体区块和进度存档也可能不同步。
+     * 实体加入世界时以及战斗中每秒补记一次挑战中标记，进度存档与随实体存档的挑战者、阶段对不上时以实体为准。
+     * 玩家的记录属于另一只 Boss 时不改动，那一场收场清掉记录后由这里补回。
      */
     private void restoreChallengeActiveMark() {
         WinefoxEncounterState state = this.maidspell$encounterState();
         if (this.challengerId != null
                 && (state == WinefoxEncounterState.CHALLENGE_START || state == WinefoxEncounterState.COMBAT)) {
-            WinefoxChallengeProgress.markChallengeActive(this.getServer(), this.challengerId);
+            WinefoxChallengeProgress.restoreChallengeActive(this.getServer(), this.challengerId, this.getUUID(), this.level().dimension());
         }
+    }
+
+    /** 把玩家记为正在和这只 Boss 挑战，所在维度取 Boss 当前维度。 */
+    private void markChallengeActive(UUID playerId) {
+        WinefoxChallengeProgress.markChallengeActive(this.getServer(), playerId, this.getUUID(), this.level().dimension());
     }
 
     @Nullable
@@ -4575,7 +4685,10 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (this.offers != null && !this.offers.isEmpty()) {
             MerchantOffers.CODEC.encodeStart(this.registryAccess().createSerializationContext(NbtOps.INSTANCE), this.offers)
                 .resultOrPartial(error -> com.github.yimeng261.maidspell.Global.LOGGER.warn("Failed to save Winefox offers: {}", error))
-                .ifPresent(encoded -> tag.put("Offers", encoded));
+                .ifPresent(encoded -> {
+                    WinefoxTrades.writeDailyQuotaStamps(this.offers, encoded);
+                    tag.put("Offers", encoded);
+                });
         }
         tag.putInt(PLAYER_WIN_COUNT_TAG, this.playerWinCount);
         tag.putBoolean(SOLO_WIN_AFTER_REQUIRED_WINS_TAG, this.soloWinAfterRequiredWins);
@@ -4605,6 +4718,13 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                 greeted.add(NbtUtils.createUUID(playerId));
             }
             tag.put(GREETED_PLAYERS_TAG, greeted);
+        }
+        if (!this.retiredMaidIds.isEmpty()) {
+            ListTag retired = new ListTag();
+            for (UUID maidId : this.retiredMaidIds) {
+                retired.add(NbtUtils.createUUID(maidId));
+            }
+            tag.put(RETIRED_MAIDS_TAG, retired);
         }
         if (this.homePos != null) {
             tag.put("WinefoxHomePos", NbtUtils.writeBlockPos(this.homePos));
@@ -4673,7 +4793,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             MerchantOffers.CODEC.parse(this.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag.get("Offers"))
                 .resultOrPartial(error -> com.github.yimeng261.maidspell.Global.LOGGER.warn("Failed to load Winefox offers: {}", error))
                 .ifPresent(savedOffers -> {
-                    this.offers = WinefoxTrades.rebuildKeepingUses(savedOffers, this.tradingUnlocked);
+                    this.offers = WinefoxTrades.rebuildKeepingUses(savedOffers, tag.get("Offers"), this.tradingUnlocked);
                     this.offersBuiltForUnlocked = this.tradingUnlocked;
                 });
         }
@@ -4711,6 +4831,10 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.greetedPlayers.clear();
         for (Tag greeted : tag.getList(GREETED_PLAYERS_TAG, Tag.TAG_INT_ARRAY)) {
             this.greetedPlayers.add(NbtUtils.loadUUID(greeted));
+        }
+        this.retiredMaidIds.clear();
+        for (Tag retiredId : tag.getList(RETIRED_MAIDS_TAG, Tag.TAG_INT_ARRAY)) {
+            this.retiredMaidIds.add(NbtUtils.loadUUID(retiredId));
         }
         // 她战败之后是留在场上的，读档得接着躺着，不能爬起来重新开打。
         this.entityData.set(CURTSYING, tag.getBoolean("WinefoxCurtsying"));
@@ -4873,6 +4997,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         BossLifecycleAccess.withAuthorizedTeardown(this, RemovalReason.DISCARDED, () -> {
+            WinefoxChallengeProgress.clearChallengeActive(this.getServer(), this.challengerId, this.getUUID());
+            this.challengerId = null;
             this.recallSummons();
             this.releaseRetiredMaids();
             this.bossEvent.removeAllPlayers();
@@ -5032,8 +5158,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             + " staleClears=" + this.staleCastClears
             + " reward=" + this.maidspell$rewardState() + " unattributed=" + this.unattributedDamage
             + " home=" + (this.homePos == null ? "unset" : this.homePos.toShortString())
-            // 驯服那几项也报出来：胜利进度是攒在实体上的暗账，出了"为什么点她没反应"的疑问时，
-            // 这一行是唯一能一眼看出是场次不够、还是誓约早就成了的地方。
+            // 驯服那几项只是实体上尚未迁移的旧版胜利计数、缔约标志与当前仪式阶段；
+            // 玩家实际的胜利进度与缔约状态按玩家记在 WinefoxChallengeProgress，不在这一行里。
             + " wins=" + this.playerWinCount + "/" + WinefoxVowProgress.REQUIRED_WINS
             + " soloWin=" + this.soloWinAfterRequiredWins
             + " vow=" + this.vowStage + (this.vowSealed ? "(sealed)" : "")

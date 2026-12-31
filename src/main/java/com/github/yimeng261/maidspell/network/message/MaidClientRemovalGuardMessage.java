@@ -1,7 +1,7 @@
 package com.github.yimeng261.maidspell.network.message;
 
 import com.github.yimeng261.maidspell.MaidSpellMod;
-import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
+import com.github.yimeng261.maidspell.utils.ClientMaidRemovalBridge;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -37,9 +37,9 @@ public record MaidClientRemovalGuardMessage(int entityId, UUID uuid, Action acti
     @OnlyIn(Dist.CLIENT)
     public void handle() {
         switch (action) {
-            case PROTECT -> ClientMaidRemovalGuard.markProtected(entityId, uuid);
-            case UNPROTECT -> ClientMaidRemovalGuard.unmark(entityId, uuid);
-            case STOP_TRACKING -> ClientMaidRemovalGuard.allowRemovalNow(entityId, uuid);
+            case PROTECT -> ClientMaidRemovalBridge.markProtected(entityId, uuid);
+            case UNPROTECT -> ClientMaidRemovalBridge.unmark(entityId, uuid);
+            case STOP_TRACKING -> ClientMaidRemovalBridge.allowRemovalNow(entityId, uuid);
         }
     }
 }

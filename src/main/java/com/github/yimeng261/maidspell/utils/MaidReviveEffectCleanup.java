@@ -17,24 +17,57 @@ public final class MaidReviveEffectCleanup {
     private MaidReviveEffectCleanup() {
     }
 
-    public static Map<Holder<MobEffect>, MobEffectInstance> rememberEffectsBeforeBaubleRevive(EntityMaid maid) {
-        Map<Holder<MobEffect>, MobEffectInstance> effects = new HashMap<>();
+    /**
+     * 复活前状态快照。原版 {@code LivingEntity#addEffect} 对已有同类效果会原地修改旧
+     * {@code MobEffectInstance} 而不替换对象引用，因此不能仅凭引用相等判断是否由复活饰品新增/刷新。
+     */
+    public record EffectSnapshot(
+            MobEffectInstance instance,
+            int duration,
+            int amplifier,
+            boolean ambient,
+            boolean visible,
+            boolean showIcon) {
+        static EffectSnapshot capture(MobEffectInstance effect) {
+            return new EffectSnapshot(
+                    effect,
+                    effect.getDuration(),
+                    effect.getAmplifier(),
+                    effect.isAmbient(),
+                    effect.isVisible(),
+                    effect.showIcon());
+        }
+
+        boolean isUnchanged(MobEffectInstance current) {
+            return current == instance
+                    && current.getDuration() == duration
+                    && current.getAmplifier() == amplifier
+                    && current.isAmbient() == ambient
+                    && current.isVisible() == visible
+                    && current.showIcon() == showIcon;
+        }
+    }
+
+    public static Map<Holder<MobEffect>, EffectSnapshot> rememberEffectsBeforeBaubleRevive(EntityMaid maid) {
+        Map<Holder<MobEffect>, EffectSnapshot> effects = new HashMap<>();
         for (MobEffectInstance effect : maid.getActiveEffects()) {
-            effects.put(effect.getEffect(), effect);
+            effects.put(effect.getEffect(), EffectSnapshot.capture(effect));
         }
         return effects;
     }
 
     public static void cleanupAfterBaubleRevive(
             EntityMaid maid,
-            Map<Holder<MobEffect>, MobEffectInstance> effectsBeforeRevive) {
+            Map<Holder<MobEffect>, EffectSnapshot> effectsBeforeRevive) {
         if (maid.level().isClientSide()) {
             return;
         }
 
         clearDeathState(maid);
-        for (Map.Entry<Holder<MobEffect>, MobEffectInstance> entry : effectsBeforeRevive.entrySet()) {
-            if (maid.getEffect(entry.getKey()) == entry.getValue()) {
+        // 保留复活饰品新增或原地刷新的效果，只清除死亡前就有且未被改动的效果。
+        for (Map.Entry<Holder<MobEffect>, EffectSnapshot> entry : effectsBeforeRevive.entrySet()) {
+            MobEffectInstance current = maid.getEffect(entry.getKey());
+            if (current != null && entry.getValue().isUnchanged(current)) {
                 maid.removeEffect(entry.getKey());
             }
         }

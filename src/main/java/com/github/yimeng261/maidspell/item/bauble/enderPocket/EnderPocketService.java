@@ -5,6 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.TabIndex;
 import com.github.tartaricacid.touhoulittlemaid.inventory.container.AbstractMaidContainer;
 import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.api.EnderPocketBars;
+import com.github.yimeng261.maidspell.dimension.RetreatTransition;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.mixin.accessor.SynchedEntityDataAccessor;
 import com.github.yimeng261.maidspell.network.message.MaidEntityRestoreMessage;
@@ -50,6 +51,13 @@ public class EnderPocketService {
     /** 远程会话期间开着这只女仆的界面时，即使没有操作也每秒把她的同步数据推给客户端代理一次 */
     private static final int REMOTE_DATA_SYNC_INTERVAL_TICKS = 20;
     private static final long SESSION_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(10);
+    /**
+     * 界面关闭后会话再保留的时间：切换标签页时新界面要到下一 tick 的有效性检查才续期，
+     * 客户端关闭界面后很快又重开时也能沿用原会话
+     */
+    private static final long CLOSE_GRACE_NANOS = TimeUnit.SECONDS.toNanos(3);
+    /** 同维度且在此距离平方以内时，界面不需要远程会话也有效 */
+    public static final double LOCAL_INTERACTION_DISTANCE_SQR = 64.0D;
     private static final Map<UUID, RemoteSession> REMOTE_SESSIONS = new ConcurrentHashMap<>();
 
     /**
@@ -225,9 +233,20 @@ public class EnderPocketService {
     }
 
     /**
+     * 玩家存活、未被移除且不是旁观模式时才能使用末影腰包的远程交互
+     */
+    public static boolean canUseRemoteInteraction(@Nullable ServerPlayer player) {
+        return player != null && player.isAlive() && !player.isDeadOrDying()
+                && !player.isRemoved() && !player.isSpectator();
+    }
+
+    /**
      * 打开女仆背包：先向客户端同步女仆代理，客户端确认后再打开 TLM 原生界面
      */
     public static boolean openMaidInventory(ServerPlayer player, UUID maidUuid) {
+        if (!canUseRemoteInteraction(player)) {
+            return false;
+        }
         EntityMaid maid = getOwnedEnderPocketMaid(player, maidUuid);
         if (maid == null || maid.isSleeping()) {
             Global.LOGGER.warn("[MaidSpell] Rejected Ender Pocket open player={} maid={}: target is unavailable",
@@ -253,7 +272,7 @@ public class EnderPocketService {
     }
 
     public static boolean completeRemoteOpen(@Nullable ServerPlayer player, UUID sessionId) {
-        if (player == null || sessionId == null) {
+        if (!canUseRemoteInteraction(player) || sessionId == null) {
             return false;
         }
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
@@ -274,12 +293,25 @@ public class EnderPocketService {
         session.activate(now + SESSION_TIMEOUT_NANOS);
         Global.LOGGER.debug("[MaidSpell] Activated Ender Pocket remote session player={} maid={} entityId={}",
                 player.getUUID(), maid.getUUID(), maid.getId());
-        maid.openMaidGui(player, TabIndex.MAIN);
+        // openMaidInventory 已在刚完成握手前发送过完整女仆快照，
+        // 首次构建容器时跳过 syncRemoteProxyBeforeMenu，避免连续发送两份全量 NBT。
+        session.skipNextMenuSync = true;
+        try {
+            maid.openMaidGui(player, TabIndex.MAIN);
+        } finally {
+            session.skipNextMenuSync = false;
+        }
         return true;
     }
 
     @Nullable
     public static EntityMaid resolveRemoteMaid(ServerPlayer player, int entityId) {
+        if (!canUseRemoteInteraction(player)) {
+            if (player != null) {
+                REMOTE_SESSIONS.remove(player.getUUID());
+            }
+            return null;
+        }
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
         long now = System.nanoTime();
         if (session == null || !session.active || session.entityId != entityId || session.isExpired(now)) {
@@ -331,21 +363,54 @@ public class EnderPocketService {
     }
 
     /**
-     * 装备末影腰包的女仆，界面有效与否不看距离：玩家是主人、女仆醒着且存活；
-     * 服务端上女仆与玩家不在同一维度时，还要有玩家自己已激活的远程会话。
+     * 装备末影腰包的女仆，界面有效的条件：玩家是主人、存活且不是旁观模式，女仆醒着且存活；
+     * 服务端上还要求女仆与玩家同维度且相距 8 格以内，否则要有玩家自己已激活的远程会话。
      */
     public static boolean isGuiStillValid(Player player, EntityMaid maid) {
-        if (!maid.isOwnedBy(player) || maid.isSleeping() || !maid.isAlive()) {
+        if (!maid.isOwnedBy(player) || maid.isSleeping() || !maid.isAlive()
+                || !player.isAlive() || player.isSpectator()) {
             return false;
         }
-        return !(player instanceof ServerPlayer serverPlayer) || maid.level() == serverPlayer.level()
-                || isRemoteSessionActive(serverPlayer, maid);
+        return !(player instanceof ServerPlayer serverPlayer) || isRemoteAccessValid(serverPlayer, maid);
+    }
+
+    public static boolean isRemoteAccessValid(ServerPlayer player, EntityMaid maid) {
+        if (!canUseRemoteInteraction(player)) {
+            return false;
+        }
+        if (maid.level() == player.level() && maid.distanceToSqr(player) <= LOCAL_INTERACTION_DISTANCE_SQR) {
+            return true;
+        }
+        return isRemoteSessionActive(player, maid);
+    }
+
+    /**
+     * 女仆界面关闭时把该女仆的远程会话缩短到 {@link #CLOSE_GRACE_NANOS} 后过期；期间重开界面或发来数据包会重新续期
+     */
+    public static void scheduleSessionClose(ServerPlayer player, @Nullable EntityMaid maid) {
+        if (player == null) {
+            return;
+        }
+        RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
+        if (session == null || !session.active) {
+            return;
+        }
+        if (maid != null && !session.maidId.equals(maid.getUUID())) {
+            return;
+        }
+        long graceDeadline = System.nanoTime() + CLOSE_GRACE_NANOS;
+        if (graceDeadline < session.expiresAtNanos) {
+            session.touch(graceDeadline);
+        }
     }
 
     public static void syncRemoteProxyBeforeMenu(ServerPlayer player, EntityMaid maid) {
         RemoteSession session = REMOTE_SESSIONS.get(player.getUUID());
         if (session == null || !session.active || session.entityId != maid.getId()
                 || !session.maidId.equals(maid.getUUID())) {
+            return;
+        }
+        if (session.consumeSkipNextMenuSync()) {
             return;
         }
         EntityMaid resolved = resolveRemoteMaid(player, maid.getId());
@@ -397,6 +462,9 @@ public class EnderPocketService {
      * 把主人传送到同时佩戴末影腰包和锚定核心的女仆身边
      */
     public static boolean teleportToMaid(ServerPlayer player, UUID maidUuid) {
+        if (!canUseRemoteInteraction(player) || player.isSleeping() || RetreatTransition.isPending(player)) {
+            return false;
+        }
         EntityMaid maid = getOwnedEnderPocketMaid(player, maidUuid);
         if (maid == null || !BaubleStateManager.hasBauble(maid, MaidSpellItems.ANCHOR_CORE)
                 || !(maid.level() instanceof ServerLevel targetLevel)) {
@@ -513,6 +581,7 @@ public class EnderPocketService {
         private volatile boolean active;
         private volatile boolean fallbackLogged;
         private volatile boolean dataDirty;
+        private volatile boolean skipNextMenuSync;
 
         private RemoteSession(MinecraftServer server, UUID playerId, UUID maidId, int entityId,
                               UUID sessionId, long expiresAtNanos) {
@@ -535,6 +604,14 @@ public class EnderPocketService {
 
         private void touch(long expiresAtNanos) {
             this.expiresAtNanos = expiresAtNanos;
+        }
+
+        private boolean consumeSkipNextMenuSync() {
+            if (!skipNextMenuSync) {
+                return false;
+            }
+            skipNextMenuSync = false;
+            return true;
         }
 
         private boolean markFallbackLogged() {

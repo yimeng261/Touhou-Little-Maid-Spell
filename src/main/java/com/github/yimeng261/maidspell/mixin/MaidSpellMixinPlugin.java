@@ -43,8 +43,14 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private static final String EXPLORERS_COMPASS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.explorerscompass.";
     private static final String FTB_QUESTS_MOD_ID = "ftbquests";
     private static final String FTB_QUESTS_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.ftbquests.";
+    private static final String OMNIRA_MOD_ID = "omnira";
+    private static final String OMNIRA_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.omnira.";
+    private static final String SPELL_ENGINE_MOD_ID = "spell_engine";
+    private static final String SPELL_ENGINE_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.spell_engine.";
     private static final String TRAVELER_TITLES_MIXIN_PACKAGE = "com.github.yimeng261.maidspell.mixin.travelerstitles.";
     private static final String TRAVELER_TITLES_MOD_ID = "travelerstitles";
+    private static final String TEST_PROBE_MIXIN = "stagewright.CoremodRewriteFixtureMixin";
+    private static final String TEST_PROBE_MIXIN_RESOURCE = "stagewright/CoremodRewriteFixtureMixin.class";
 
     private boolean legacyIrons = false;
     private boolean modernIrons;
@@ -58,6 +64,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
     private boolean isExplorersCompassLoaded = false;
     private boolean isFtbQuestsLoaded = false;
     private boolean isTravelerTitlesLoaded = false;
+    private boolean isOmniraLoaded = false;
+    private boolean isSpellEngineLoaded = false;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -80,6 +88,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         isExplorersCompassLoaded = LoadingModList.get().getModFileById(EXPLORERS_COMPASS_MOD_ID) != null;
         isFtbQuestsLoaded = LoadingModList.get().getModFileById(FTB_QUESTS_MOD_ID) != null;
         isTravelerTitlesLoaded = LoadingModList.get().getModFileById(TRAVELER_TITLES_MOD_ID) != null;
+        isOmniraLoaded = LoadingModList.get().getModFileById(OMNIRA_MOD_ID) != null;
+        isSpellEngineLoaded = LoadingModList.get().getModFileById(SPELL_ENGINE_MOD_ID) != null;
     }
 
     @Override
@@ -127,6 +137,12 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith(TRAVELER_TITLES_MIXIN_PACKAGE)) {
             return isTravelerTitlesLoaded;
         }
+        if (mixinClassName.startsWith(OMNIRA_MIXIN_PACKAGE)) {
+            return isOmniraLoaded;
+        }
+        if (mixinClassName.startsWith(SPELL_ENGINE_MIXIN_PACKAGE)) {
+            return isSpellEngineLoaded;
+        }
 
         // 其他 Mixin 正常加载
         return true;
@@ -138,7 +154,8 @@ public class MaidSpellMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public List<String> getMixins() {
-        return null;
+        // StageWright 测试运行把 testmod 并进本模组，探针 mixin 只在那时存在；发布 jar 里没有它
+        return MaidSpellMixinPlugin.class.getResource(TEST_PROBE_MIXIN_RESOURCE) != null ? List.of(TEST_PROBE_MIXIN) : null;
     }
 
     @Override

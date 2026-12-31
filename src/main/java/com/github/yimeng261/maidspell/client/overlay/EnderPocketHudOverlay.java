@@ -52,6 +52,11 @@ public final class EnderPocketHudOverlay implements LayeredDraw.Layer {
         PREVIEW_MAIDS.keySet().removeIf(id -> infos.stream().noneMatch(info -> info.maidUUID.equals(id)));
     }
 
+    public static void clear() {
+        PREVIEW_MAIDS.clear();
+        maidInfos = List.of();
+    }
+
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();

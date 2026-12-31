@@ -13,6 +13,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 记录星落之庭是否已生成，保证一份存档只有一座。
@@ -22,8 +23,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class StarfallGardenData extends SavedData {
     private static final String DATA_NAME = MaidSpellMod.MOD_ID + "_starfall_garden";
 
-    /** 内存闸门：唯一的名额是否已被占用。世界生成和补生成都靠它抢名额。 */
-    private static final AtomicBoolean PLACED = new AtomicBoolean(false);
+    /** 内存闸门的三种状态：名额空着、被补生成预约但方块未写完、已被占用且不会再退还。 */
+    private enum Gate {
+        OPEN,
+        RESERVED,
+        PLACED
+    }
+
+    /**
+     * 内存闸门：世界生成和补生成都靠它抢唯一的名额。
+     * 只有补生成的预约能退回 OPEN，存档恢复、认领、放弃补生成关上的闸门不会被退还打开。
+     */
+    private static final AtomicReference<Gate> GATE = new AtomicReference<>(Gate.OPEN);
 
     /** 本次服务器会话是否已经从存档读过一次；避免重复读盘，也避免读失败时反复重试。 */
     private static final AtomicBoolean RESTORED = new AtomicBoolean(false);
@@ -106,7 +117,7 @@ public class StarfallGardenData extends SavedData {
 
     /** 名额是否已被占用。 */
     public static boolean isPlaced() {
-        return PLACED.get();
+        return GATE.get() != Gate.OPEN;
     }
 
     /**
@@ -114,7 +125,7 @@ public class StarfallGardenData extends SavedData {
      * 并发的几个候选只有一个能抢到，其余返回 false，调用方必须放弃这一座。
      */
     public static boolean tryMarkPlaced(BlockPos pos) {
-        if (!tryReserve()) {
+        if (!GATE.compareAndSet(Gate.OPEN, Gate.PLACED)) {
             return false;
         }
         persistPlaced(pos);
@@ -122,22 +133,25 @@ public class StarfallGardenData extends SavedData {
     }
 
     /**
-     * 补生成分帧放置专用：只在内存里抢占名额、不落盘，放置期间挡住世界生成。
-     * 方块全部写完后再调 {@link #markPlaced} 落盘；中途失败或停服则本次会话保持关闸，下次开服重试，
-     * 没写完的次数由 {@link #recordPlacementAttempt} 计数限制。
+     * 补生成分帧放置专用：只在内存里把闸门从空着改为预约、不落盘，放置期间挡住世界生成。
+     * 方块全部写完后再调 {@link #markPlaced} 落盘；中途失败时由 {@link #releaseReserve} 退还，本次会话的世界生成仍可放一座；
+     * 停服则下次开服重试，没写完的次数由 {@link #recordPlacementAttempt} 计数限制。
      */
     public static boolean tryReserve() {
-        return PLACED.compareAndSet(false, true);
+        return GATE.compareAndSet(Gate.OPEN, Gate.RESERVED);
     }
 
-    /** 退还 {@link #tryReserve} 抢到的内存名额；只在补生成放弃这一候选、尚未写任何方块时调用。 */
+    /**
+     * 退还补生成用 {@link #tryReserve} 预约的名额：放弃候选，或分帧写入、登记起点失败时调用。
+     * 闸门不处于预约状态时什么也不做，所以任何失败路径都可以直接调用。
+     */
     public static void releaseReserve() {
-        PLACED.set(false);
+        GATE.compareAndSet(Gate.RESERVED, Gate.OPEN);
     }
 
     /** 认领存档里已有的庭院或补生成放置完成：无条件关闸并落盘。 */
     public static void markPlaced(BlockPos pos) {
-        PLACED.set(true);
+        GATE.set(Gate.PLACED);
         persistPlaced(pos);
     }
 
@@ -227,7 +241,7 @@ public class StarfallGardenData extends SavedData {
      * 所以照样关闸并落盘名额，免得世界生成再放一座。
      */
     public static void giveUpPlacement(MinecraftServer server) {
-        PLACED.set(true);
+        GATE.set(Gate.PLACED);
         try {
             StarfallGardenData data = dataOrNull(server);
             if (data != null) {
@@ -243,7 +257,7 @@ public class StarfallGardenData extends SavedData {
      * 新会话开始：清掉内存状态。必须在读存档之前调用，否则上一个存档的「已有庭院」会带到这一个存档来。
      */
     public static void resetSession() {
-        PLACED.set(false);
+        GATE.set(Gate.OPEN);
         RESTORED.set(false);
     }
 
@@ -256,7 +270,7 @@ public class StarfallGardenData extends SavedData {
         }
         try {
             StarfallGardenData data = dataOrNull(server);
-            PLACED.set(data != null && data.isGenerated());
+            GATE.set(data != null && data.isGenerated() ? Gate.PLACED : Gate.OPEN);
         } catch (RuntimeException e) {
             RESTORED.set(false);
             MaidSpellMod.LOGGER.error("读取星落之庭存档标记失败，本次服务器会话不启用「一存档一座」限制", e);

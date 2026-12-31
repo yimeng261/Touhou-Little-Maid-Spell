@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 客户端的车万女仆模型表：1.5.3 自带的两个酒狐模型与星之魔女酒狐都在，已移除的 winefox_saint_black 不在；
+ * 客户端的车万女仆模型表：1.5.3 自带的两个酒狐模型、星之魔女酒狐与小星狐都在，已移除的 winefox_saint_black 不在；
  * 旧存档里仍用这个模型 ID 的女仆出现在玩家面前时客户端照常渲染、不掉线。
  */
 @Scene("tlms.integrated")
@@ -30,7 +30,7 @@ import java.util.Set;
 class ModelPackClientTest {
     private static final String REMOVED_MODEL = "geckolib:winefox_saint_black";
 
-    @DisplayName("客户端模型表含两个酒狐模型与星之魔女酒狐，不含已移除的 winefox_saint_black")
+    @DisplayName("客户端模型表含两个酒狐模型、星之魔女酒狐与小星狐，不含已移除的 winefox_saint_black")
     @Test
     @Requires(Requires.Capability.CLIENT)
     void clientModelList(Game game, @Plot.Size(32) @Plot.Centered Plot plot, Player host, TestReporter reporter) {
@@ -38,7 +38,8 @@ class ModelPackClientTest {
         Players.host(ctx, host);
         ClientSide.awaitIdle(ctx);
         Set<String> models = ClientSide.call(ctx, () -> Set.copyOf(CustomPackLoader.MAID_MODELS.getModelIdSet()));
-        for (String model : List.of("geckolib:winefox_elf", "geckolib:winefox_saint", "touhou_little_maid_spell:stellar_witch")) {
+        for (String model : List.of("geckolib:winefox_elf", "geckolib:winefox_saint",
+                "touhou_little_maid_spell:stellar_witch", "touhou_little_maid_spell:little_star_fox")) {
             ctx.check(models.contains(model)).as("客户端模型表含 " + model).isTrue();
         }
         ctx.check(models.contains(REMOVED_MODEL)).as("客户端模型表含 " + REMOVED_MODEL).isFalse();

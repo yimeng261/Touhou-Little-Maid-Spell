@@ -1,7 +1,9 @@
 package com.github.yimeng261.maidspell.compat.iss4.entity.winefox;
 
+import com.github.yimeng261.maidspell.compat.iss4.spell.AstralForesightSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SevenStarGuidanceSpell;
 import com.github.yimeng261.maidspell.compat.iss4.spell.SpellbreakingEchoSpell;
+import com.github.yimeng261.maidspell.compat.iss4.spell.StellarMirageSpell;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 import io.redspace.ironsspellbooks.spells.AbstractSpell;
 import net.minecraft.nbt.CompoundTag;
@@ -99,6 +101,8 @@ public final class WinefoxSpellController {
     private static WinefoxBossSpellAction dialogueAction(ResourceLocation spellId) {
         if (SevenStarGuidanceSpell.SPELL_ID.equals(spellId)) return WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE;
         if (SpellbreakingEchoSpell.SPELL_ID.equals(spellId)) return WinefoxBossSpellAction.SPELLBREAKING_ECHO;
+        if (AstralForesightSpell.SPELL_ID.equals(spellId)) return WinefoxBossSpellAction.ASTRAL_FORESIGHT;
+        if (StellarMirageSpell.SPELL_ID.equals(spellId)) return WinefoxBossSpellAction.STELLAR_MIRAGE;
         return null;
     }
 

@@ -4,6 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.network.message.OpenMaidGuiPackage;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.item.bauble.enderPocket.EnderPocketService;
+import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -17,8 +18,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Mixin用于移除OpenMaidGuiPackage的距离检查限制
- * 允许玩家远程打开女仆GUI（包括饰品栏）
+ * 让 OpenMaidGuiPackage 能通过远程会话找到女仆，并对装备末影腰包的女仆改由
+ * {@link EnderPocketService#isGuiStillValid} 判定界面有效：同维度 8 格以内，或者有玩家自己已激活的远程会话
  */
 @Mixin(value = OpenMaidGuiPackage.class, remap = false)
 public class OpenMaidGuiPackageMixin {
@@ -37,12 +38,11 @@ public class OpenMaidGuiPackageMixin {
     }
 
     /**
-     * 注入到 stillValid 方法开头，取消原方法并返回我们的逻辑
-     * 移除了距离检查，允许远程打开GUI
+     * 注入到 stillValid 方法开头，装备末影腰包的女仆改用 {@link EnderPocketService#isGuiStillValid} 的结果
      */
     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true, remap = false)
     private static void stillValid(Player playerIn, EntityMaid maid, CallbackInfoReturnable<Boolean> cir) {
-        if(maid.getMaidBauble().containsItem(MaidSpellItems.ENDER_POCKET.get())) {
+        if (BaubleStateManager.hasBauble(maid, MaidSpellItems.ENDER_POCKET)) {
             cir.setReturnValue(EnderPocketService.isGuiStillValid(playerIn, maid));
         }
     }

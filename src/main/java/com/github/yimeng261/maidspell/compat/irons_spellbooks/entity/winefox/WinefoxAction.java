@@ -51,6 +51,12 @@ public enum WinefoxAction {
     /** 开战行礼与服务端倒计时共用 90 tick；ONE_SHOT 覆盖模型 JSON 的循环设置。 */
     CURTSY_COMBAT("curtsy_combat", 90, WinefoxTermination.ONE_SHOT),
 
+    /**
+     * 战后行礼（玩家落败收场）。与 {@link #DEFEAT} 一样由实体同步标志 {@code CURTSYING} 驱动，
+     * 不由 {@code beginAction} 发起，走 {@code magic_casting} 通道以压过 {@code hold_mainhand} 持物动画。
+     */
+    CURTSY("curtsy", 120, WinefoxTermination.ONE_SHOT),
+
     /** 第一问的 30 tick 动画循环至玩家回应，最多持续 300 tick。 */
     VOW_1("vow_1", 300, WinefoxTermination.LOOP),
 

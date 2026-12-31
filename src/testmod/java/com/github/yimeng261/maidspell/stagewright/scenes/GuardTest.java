@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static com.github.yimeng261.maidspell.stagewright.support.Checks.NS;
 
@@ -211,7 +212,7 @@ class GuardTest {
         ctx.run(() -> explosiveBlacklisted(ctx));
     }
 
-    @DisplayName("随机增益黑名单迁移：两份各自判断，恰为旧默认才补上 goety:explosive，版本已到 1 不动")
+    @DisplayName("随机增益黑名单迁移：两份各自判断，恰为某一版的旧默认才改写为当前默认，版本已到 3 不动")
     @Test
     void effectBlacklistMigrationCoversBoth(Game game, Plot plot, TestReporter reporter) {
         Stage ctx = Stage.sky(game, plot, reporter).fastForward();
@@ -424,7 +425,11 @@ class GuardTest {
         ModConfigSpec.IntValue version = Reflect.field(null, baublesConfig(), "DREAM_CRYSTAL_EFFECT_BLACKLIST_MIGRATION_VERSION");
         List<String> crystalDefaults = (List<String>) crystal.getDefault();
         List<String> fragrantDefaults = (List<String>) fragrant.getDefault();
-        List<String> versionZeroDefaults = fragrantDefaults.stream().filter(effect -> !effect.equals(explosive)).toList();
+        // 版本 1 两份名单的旧默认；版本 0 的少 goety:explosive，版本 2 梦云水晶的多雷暴术
+        List<String> legacy = Reflect.field(null, baublesConfig(), "LEGACY_BLACKLIST");
+        List<String> versionZeroDefaults = legacy.stream().filter(effect -> !effect.equals(explosive)).toList();
+        List<String> versionTwoCrystal = Stream.concat(legacy.stream(),
+                Stream.of("irons_spellbooks:thunderstorm")).toList();
         List<String> custom = List.of("minecraft:speed");
         List<? extends String> originalCrystal = crystal.get();
         List<? extends String> originalFragrant = fragrant.get();
@@ -436,25 +441,31 @@ class GuardTest {
             migrate(crystal, versionZeroDefaults, fragrant, versionZeroDefaults, version, 0);
             ctx.check(crystal.get()).as("版本 0 两份都是最初默认：梦云水晶黑名单").isEqualTo(crystalDefaults);
             ctx.check(fragrant.get()).as("版本 0 两份都是最初默认：馥郁巧思黑名单").isEqualTo(fragrantDefaults);
-            ctx.check(version.get()).as("迁移后版本号").isEqualTo(2);
+            ctx.check(version.get()).as("迁移后版本号").isEqualTo(3);
 
             migrate(crystal, custom, fragrant, versionZeroDefaults, version, 0);
             ctx.check(crystal.get()).as("版本 0 只有馥郁巧思是最初默认：梦云水晶黑名单").isEqualTo(custom);
             ctx.check(fragrant.get()).as("版本 0 只有馥郁巧思是最初默认：馥郁巧思黑名单").isEqualTo(fragrantDefaults);
 
-            migrate(crystal, fragrantDefaults, fragrant, versionZeroDefaults, version, 1);
+            migrate(crystal, legacy, fragrant, versionZeroDefaults, version, 1);
             ctx.check(crystal.get()).as("版本 1：梦云水晶黑名单").isEqualTo(crystalDefaults);
-            ctx.check(fragrant.get()).as("版本 1：馥郁巧思黑名单").isEqualTo(versionZeroDefaults);
+            ctx.check(fragrant.get()).as("版本 1 馥郁巧思不是任何旧默认：馥郁巧思黑名单").isEqualTo(versionZeroDefaults);
 
-            migrate(crystal, fragrantDefaults, fragrant, fragrantDefaults, version, 0);
-            ctx.check(crystal.get()).as("版本 0 梦云水晶已是馥郁巧思同款默认：梦云水晶黑名单").isEqualTo(crystalDefaults);
-
-            migrate(crystal, custom, fragrant, versionZeroDefaults, version, 1);
+            migrate(crystal, custom, fragrant, legacy, version, 1);
             ctx.check(crystal.get()).as("版本 1 梦云水晶自定义：梦云水晶黑名单").isEqualTo(custom);
+            ctx.check(fragrant.get()).as("版本 1 馥郁巧思是旧默认：馥郁巧思黑名单").isEqualTo(fragrantDefaults);
 
-            migrate(crystal, fragrantDefaults, fragrant, versionZeroDefaults, version, 2);
-            ctx.check(crystal.get()).as("版本已到 2：梦云水晶黑名单").isEqualTo(fragrantDefaults);
-            ctx.check(fragrant.get()).as("版本已到 2：馥郁巧思黑名单").isEqualTo(versionZeroDefaults);
+            migrate(crystal, versionTwoCrystal, fragrant, legacy, version, 2);
+            ctx.check(crystal.get()).as("版本 2 两份都是旧默认：梦云水晶黑名单").isEqualTo(crystalDefaults);
+            ctx.check(fragrant.get()).as("版本 2 两份都是旧默认：馥郁巧思黑名单").isEqualTo(fragrantDefaults);
+
+            migrate(crystal, legacy, fragrant, custom, version, 2);
+            ctx.check(crystal.get()).as("版本 2 梦云水晶删掉了雷暴术：梦云水晶黑名单").isEqualTo(legacy);
+            ctx.check(fragrant.get()).as("版本 2 馥郁巧思自定义：馥郁巧思黑名单").isEqualTo(custom);
+
+            migrate(crystal, versionTwoCrystal, fragrant, legacy, version, 3);
+            ctx.check(crystal.get()).as("版本已到 3：梦云水晶黑名单").isEqualTo(versionTwoCrystal);
+            ctx.check(fragrant.get()).as("版本已到 3：馥郁巧思黑名单").isEqualTo(legacy);
         } finally {
             crystal.set(originalCrystal);
             fragrant.set(originalFragrant);

@@ -2,12 +2,314 @@
 
 ## 1.9.3-neoforge
 
+### 新增功能 / New Features
+
+- 新增万象（Omnira）兼容：女仆背包里同时放有万象法杖和装了水晶的晶格时，会在战斗中按法杖的连发数依次施放晶格里的水晶，不消耗法力，冷却按法杖属性计算。指定目标法术的选取距离放宽到能覆盖远程战斗任务的站位。支持指定与瞄准目标的弹射、爆发和直接施放，以及以自身为目标的护盾、环绕、爆发和不含伤害的直接施放；时间、空间、万象复合微核与混沌理论暂不支持，会被跳过。女仆的万象法术不会命中或推开主人与友军，不含伤害的法术仍对友军生效，改动方块的功能类效果不生效 /
+  Added Omnira compatibility: when a maid carries both an Omnira staff and a crystal grid holding crystals, she casts
+  the grid's crystals in turn during combat, as many per cast as the staff fires, without spending mana and with
+  cooldowns taken from the staff. Chosen-target spells reach as far as the ranged combat task keeps her. Projectile, burst and direct casts at a chosen or aimed target are supported, as
+  are self-targeted barriers, orbits, bursts and harmless direct casts; time, space and omni composite microcores and
+  Chaos Theory are not supported yet and are skipped. A maid's Omnira spells never hit or push back her owner or
+  allies, harmless spells still affect allies, and utility effects that change blocks do not apply
+
+- 新增两个铁魔法末影系法术，不能在铭文台撰写，也不会出现在战利品中，战胜星之魔女后可在她的交易中以 10 绿宝石购买 1 级卷轴：「命轨预兆」预见目标的行动轨迹，在目标原位与预测落点各刻下一个星盘，2.5 秒后同时坍缩，仍留在原位的目标额外受到虚空伤害并被拉回；「镜花星舞」瞬移到目标周围三角位之一，另两点各留下一道星光残影，残影按施法者的实际近战攻击（继承武器、药水效果与饰品加成）先后挥斩，真身随后斩出虚空终结一击，施法者被眩晕时残影立即溃散。星之魔女二阶段也会使用这两个法术，血量降到约 40% 时必定施放一次镜花星舞；自定义挑战配置的二阶段法术中没有镜花星舞时不会强制施放。两个法术均含简体中文、英文与日文文本 /
+  Added two Ender spells for Iron's Spells 'n Spellbooks. They cannot be inscribed or looted; level 1 scrolls can be
+  bought from the Stellar Witch's trades for 10 emeralds each after she is defeated. Astral Foresight foretells the
+  target's path and etches an astrolabe seal at its current position and at its predicted position; both collapse
+  after 2.5 seconds, and a target still standing at its original position takes extra void damage and is pulled
+  back. Stellar Mirage blinks the caster to one vertex of a triangle around the target while two starlight mirages
+  take the other two; the mirages strike in turn with the caster's actual melee attacks, inheriting weapon, effect
+  and bauble bonuses, before the caster delivers a finishing void cleave, and stunning the caster shatters the
+  mirages at once. The Stellar Witch also uses both spells in her second phase and always casts Stellar Mirage once
+  when her health drops to about 40%, unless a custom challenge configuration lists phase-two spells without it. Both
+  spells come with Simplified Chinese, English and Japanese text
+
+- 新增道具「拓境」，用 4 个粉红色花簇、1 个回响碎片和 1 张纸合成（上中下三行依次为：花簇；花簇、回响碎片、花簇；纸），可把归隐之地中的隐世之境复制到主世界：在自己归隐之地的隐世之境内右键绑定；回到主世界右键地面选择落点，会显示预览范围；所有玩家退出预览范围后，在范围外附近潜行右键确认，由酒狐念诵后分批完成复制。复制内容包括建筑、容器内的物品、完整的樱花树，以及以樱花树林群系为中心的边缘地形过渡；隐世之境里的女仆会在主世界生成一份副本，主人不变，工作、待命与睡觉位置随之平移；归隐之地中的原结构、物品和女仆全部保留。每座隐世之境只能复制一次，只有该归隐之地或隐世之境的主人可以复制，全服同一时间只进行一个复制。从确认起落点范围被锁定，范围内的方块不能被破坏、放置或交互；复制中途失败或服务器在复制中途关闭时，落点会完整恢复原状，容器物品不会丢失或复制。在主世界执行 `/locate structure touhou_little_maid_spell:hidden_retreat` 可找到最近的复制地点；佩戴梦云水晶的女仆在复制的核心范围内与在归隐之地一样处于无敌状态 /
+  Added the Cherry Retreat Imprint, crafted from 4 Pink Petals, 1 Echo Shard and 1 Paper (top to bottom: petals;
+  petals, echo shard, petals; paper). It copies a Hidden Retreat from The Retreat into the Overworld: use it inside
+  the Hidden Retreat in your own Retreat to bind it, return to the Overworld and use it on the ground to preview the
+  landing site, then, once every player has left the preview area, sneak-use it from nearby to confirm, and the
+  Winefox recites while the copy is placed in stages. The copy includes the buildings, container contents, whole
+  cherry trees, and blended edge terrain with a Cherry Grove biome; maids inside the Hidden Retreat get a copy in the
+  Overworld with the same owner and with their work, standby and sleep positions shifted accordingly, while the
+  original structure, items and maids stay in The Retreat. Each Hidden Retreat can be copied only once, only by the
+  owner of the Retreat or of the Hidden Retreat, and only one copy runs on the server at a time. From confirmation on,
+  blocks in the landing site cannot be broken, placed or used; if the copy fails or the server stops midway, the site
+  is restored in full, without losing or duplicating container items. In the Overworld,
+  `/locate structure touhou_little_maid_spell:hidden_retreat` finds the nearest copy, and maids wearing the
+  Dreamcloud Crystal are invulnerable inside a copy's core as they are in The Retreat
+
+- 新增黑框无缝玻璃：在工作台用 8 个玻璃围住 1 个黑色染料，可合成 8 块，也可在本模组的创造模式物品栏中找到。相邻的黑框无缝玻璃会连成一整面，只在外缘显示黑色边框。与普通玻璃一样，需要精准采集才能掉落；它属于 `c:glass_blocks` 标签，可用于接受该标签的配方 /
+  Added Black-Framed Connected Glass: craft 8 by surrounding a black dye with 8 glass on a crafting table, or take it
+  from this mod's Creative tab. Adjacent blocks join into one pane with a black frame only along its outer edge. Like
+  regular glass it only drops when mined with Silk Touch, and it is in the `c:glass_blocks` tag, so recipes that
+  accept that tag can use it
+
+- 内置的「星之魔女酒狐」模型包升级到 1.1.0，新增「小星狐」模型，附带待机、手臂、女仆动作与铁魔法施法动画；开启 `compat.toml` 中的 `autoInstallTlmModelPack`（默认开启）时自动安装到游戏目录的 `tlm_custom_pack`，并删除旧版 1.0.0 目录 /
+  The bundled Stellar Witch Winefox model pack has been updated to 1.1.0 and adds the Little Star Fox model, with
+  idle, arm, maid action and Iron's Spells 'n Spellbooks casting animations; with `autoInstallTlmModelPack` in
+  `compat.toml` enabled (the default), it is installed into `tlm_custom_pack` in the game directory and the old 1.0.0
+  folder is removed
+
+- 「法术战斗」与「远程法术」任务支持枪械：安装 TaCZ 或 Superb Warfare 时，给女仆主手放一把枪、背包里放对应弹药，她会在战斗中开枪射击，不再拿枪托近战。施法期间或目标被遮挡时，她只暂停射击，换弹照常完成，射击冷却不会重置，因此可以同时携带法术书。女仆坐下或骑乘时不开枪 /
+  The Spell Combat and Ranged Spell tasks now support guns: with TaCZ or Superb Warfare installed, give a maid a gun in
+  her main hand and matching ammo in her inventory, and she shoots at her targets instead of hitting them with the gun
+  butt. While she is casting or the target is out of sight she only pauses firing, so reloads still finish and the
+  fire cooldown is not reset, which lets her carry spell books as well. Maids do not shoot while sitting or riding
+
+- 「法术战斗」与「远程法术」任务下，没有攻击目标时女仆会在附近随意走动、看向身边的玩家；发现敌人后立即停止闲逛，投入战斗 /
+  Under the Spell Combat and Ranged Spell tasks, maids now wander around and look at nearby players when they have no
+  target, and stop wandering to fight as soon as an enemy appears
+
+- 新增 Spell Engine 兼容（1.10.9 及以上），适用于 Wizards、Paladins & Priests 等以 Spell Engine 为前置的模组：女仆可使用主手、副手或背包里带法术的法杖、剑、法术书等物品，支持瞬发、吟唱与引导法术；蓄力法术、近战挥砍、射箭类与被动法术不会施放。施法不消耗符文与耐久；冷却取法术自带的冷却，自带冷却为 0 的法术按它的吟唱时长计冷却（与玩家读条一样计入女仆的急速属性），最短 1 秒。治疗与增益法术的受益者是女仆自己与主人，其他玩家不受益。女仆施法时有循环吟唱声与光束表现，GeckoLib 模型还会摆出吟唱姿势。女仆的法术不伤害主人与友军；法术黑名单配置同样适用于 Spell Engine 的法术 /
+  Added Spell Engine compatibility (1.10.9 or newer), covering Wizards, Paladins & Priests and other mods built on
+  Spell Engine: maids use staves, swords, spell books and other items that carry spells in their main hand, offhand
+  or backpack, and cast instant spells, spells with a cast time and channelled spells; charge-type spells, melee
+  swings, bow spells and passive spells are not cast. Casting spends no runes or durability; the cooldown is the
+  spell's own, and a spell whose own cooldown is 0 gets a cooldown equal to its cast time (shortened by the maid's
+  haste attribute, as the cast bar is for players), never shorter than 1 second. Healing and buff spells benefit the
+  maid herself and her owner, not other players. Maids play the looping cast sound and show beams while casting, and
+  GeckoLib models also take a casting pose. A maid's spells never damage her owner or allies; the spell blacklist
+  setting applies to Spell Engine spells as well
+
 ### 修复 / Bug Fixes
 
 - 修复与 Create 及 Sable（Create Aeronautics 等的前置）同时安装时游戏无法启动的问题：锚定核心的保护不再替换其他模组类里的原有调用，依赖这些调用的模组注入照常生效 /
   Fixed the game failing to start when installed alongside Create and Sable (required by Create Aeronautics and
   others): the Anchor Core's protection no longer replaces existing calls in other mods' classes, so mods that inject
   at those calls keep working
+
+- 修复与万象同时安装时女仆读不到 Goety 聚晶包、聚晶包施法报错的问题 /
+  Fixed maids failing to read Goety focus bags, and focus bag casting throwing errors, when Omnira is installed
+
+- 修复星之魔女的挑战者离开她所在的维度后仍被视为挑战进行中，盔甲不掉耐久、星芒短剑打不开挑战配置的问题；回到她所在的维度后挑战照常继续。同一名玩家先后向两位星之魔女发起挑战时，其中一场结束不会结束另一场；管理员用 `/maidspell_winefox <星之魔女> destroy` 移除挑战中的星之魔女后，挑战者不再一直处于挑战进行中 /
+  Fixed Stellar Witch challengers still counting as mid-challenge after leaving her dimension, which kept their armor
+  from losing durability and the Starglint Dagger from opening the challenge configuration; the challenge resumes
+  when they return to her dimension. When a player has challenged two Stellar Witches in turn, one challenge ending
+  no longer ends the other, and challengers no longer stay mid-challenge after an operator removes the Stellar Witch
+  with `/maidspell_winefox <stellar witch> destroy`
+
+- 修复星之魔女抛出誓约魂符时挑战者已下线或尚未收到就下线，魂符与蛋糕丢失的问题；现在挑战者重新登录时补发 /
+  Fixed the oath's Soul Spell and cake being lost when the challenger was offline when the Stellar Witch threw the
+  Soul Spell, or logged out before receiving it; they are now handed over the next time the challenger logs in
+
+- 修复星之魔女会模仿挑战者的点石成掘、幽冥锤等破坏地形的法术，以及回溯、传送门、口袋维度、天使之翼、召唤骏马等传送、飞行或召唤法术的问题；她也不再模仿 `combat.toml` 中 `spellBlacklist` 列出的法术，模仿的法术施放出错时不再卡在施法状态 /
+  Fixed the Stellar Witch imitating the challenger's terrain-breaking spells such as Touch Dig and Spectral Hammer,
+  and teleporting, flight or summoning spells such as Recall, Portal, Pocket Dimension, Angel Wings and Summon Horse; she also no longer
+  imitates spells listed in `spellBlacklist` in `combat.toml`, and no longer gets stuck casting when an imitated spell
+  fails with an error
+
+- 修复星之魔女挑战配置中自定义了法术池且不含破法回响时，她仍会施放破法回响的问题 /
+  Fixed the Stellar Witch still casting Spellbreaking Echo when a custom spell pool without it was set in the
+  challenge configuration
+
+- 修复挑战中被打到 1 点生命而退场的女仆在战斗结束后停在空闲状态的问题，现在恢复退场前的工作模式；星之魔女被移除后，退场的女仆约 2 秒内自动解除退场 /
+  Fixed maids that retired from a challenge at 1 health staying idle after the fight; they now return to the task
+  they had before retiring, and retired maids leave the retired state within about 2 seconds after the Stellar Witch
+  is removed
+
+- 修复星之魔女的每日限购在读档后重新计时，已售罄的商品可能要多等一天才恢复的问题 /
+  Fixed the Stellar Witch's daily purchase limits restarting their timer after a save was reloaded, so sold-out
+  offers could take an extra day to restock
+
+- 修复掌心黑洞的显示问题：超新星吸积盘接缝闪烁，开启光影后出现黑块或缺面；蓄力时黑洞偶尔缩成小点或变成约 3 倍大小；星之魔女隐身时黑洞位置与大小不对；脱手下落时一格一格跳动；涟漪没有对齐到手下方 /
+  Fixed several Palm Black Hole display problems: flickering seams on the supernova accretion disk, with black
+  patches or missing faces under shader packs; the black hole sometimes shrinking to a dot or growing to about three
+  times its size while charging; wrong position and size while the Stellar Witch is invisible; stepwise jumps while
+  falling after release; and ripples not lining up under the hand
+
+- 修复玩家挑战失败后，星之魔女的行礼动作被手持物品的姿势盖住，以及她上一个动作尚未播完时吟唱动画被挡住的问题 /
+  Fixed the Stellar Witch's curtsy after a player loses a challenge being overridden by her held-item pose, and her
+  casting animation being blocked by the tail end of her previous action
+
+- 修复对装备锚定核心的女仆使用文文的相机时，可能同时留下照片和女仆、造成女仆复制的问题；现在只有照片确实带上女仆数据并掉落后女仆才会被收起，否则整体取消。用照片放出女仆失败时（例如同一只女仆已在世界中）不再消耗照片 /
+  Fixed Aya's Camera possibly leaving both a photo and the maid behind when used on a maid with the Anchor Core,
+  duplicating her; the maid is now stored only once the photo actually carries her data and has dropped, otherwise
+  nothing happens. A Photo is no longer used up when releasing the maid fails, such as when the same maid is
+  already in the world
+
+- 修复装备锚定核心的女仆跨维度传送到无人加载的区块后停止活动、所在区块也不再被强加载的问题 /
+  Fixed maids with the Anchor Core freezing and losing their chunk loading after travelling to another dimension and
+  landing in a chunk nobody had loaded
+
+- 修复装备锚定核心的女仆被其他模组仅在客户端移除后，画面中消失或留下不动残影、而服务端仍保留她的问题；用魂符收起、死亡、换维度等正常移除照常同步 /
+  Fixed maids wearing the Anchor Core disappearing from view or leaving a frozen afterimage when another mod removed
+  them on the client only while the server still kept them; storing them in a Soul Spell, death, dimension changes and
+  other normal removals still sync as usual
+
+- 修复末影腰包的远程操作对已死亡或旁观模式的玩家仍然有效，以及睡觉时或进入归隐之地的转场中仍能传送到女仆的问题；远程打开的女仆界面关闭约 3 秒后远程会话失效，在近处直接打开的界面在走出约 8 格后关闭 /
+  Fixed Ender Pocket remote actions still working for dead or spectating players, and teleporting to a maid still
+  being possible while sleeping or during the transition into The Retreat; a remotely opened maid screen's session
+  now expires about 3 seconds after the screen is closed, and a maid screen opened up close now closes once the
+  player moves more than about 8 blocks away
+
+- 修复退出世界或断开服务器后进入另一个世界时，末影腰包状态栏和女仆背包旁的末影腰包列表仍显示上一个世界的女仆的问题；用女仆主人清除工具清除主人后，女仆不再留在原主人的末影腰包列表中 /
+  Fixed the Ender Pocket status bar and the Ender Pocket list beside the maid inventory still showing maids from the
+  previous world after leaving a world or server and joining another; maids whose owner was cleared with the Maid
+  Owner Clear Tool no longer stay in the former owner's Ender Pocket list
+
+- 修复魂之书挡下伤害后，其他饰品仍会改写女仆生命值、双心之链仍让主人分摊这次伤害的问题 /
+  Fixed other baubles still changing a maid's health, and the Double Heart Chain still passing the damage to her
+  owner, after the Soul Book had blocked the hit
+
+- 修复魂之书保护下的女仆及其主人受一次伤可能被扣两次血的问题：其他模组在同一刻按相同数额再次写入生命时，这次写入不再放行 /
+  Fixed maids protected by the Soul Book, and their owners, sometimes losing health twice from a single hit when
+  another mod wrote the same health loss again in the same tick
+
+- 修复魂之书女仆的主人在生命上限下降后（例如生命提升效果结束），生命值不会截到新上限的问题 /
+  Fixed the owner of a maid with the Soul Book keeping health above their new maximum after it dropped, such as when
+  Health Boost wore off
+
+- 修复同时装备梦云水晶与双心之链时减伤结算顺序不固定、结果随读档变化的问题；现在先按梦云水晶结算，再由双心之链减半 /
+  Fixed damage reduction being applied in an unstable order, with results changing between reloads, when a maid wore
+  both the Dreamcloud Crystal and the Double Heart Chain; the Dreamcloud Crystal now applies first, then the Double
+  Heart Chain halves the damage
+
+- 修复双心之链在主人处于其他维度、已死亡或处于旁观模式时，仍把女仆受到的伤害分摊给主人的问题 /
+  Fixed the Double Heart Chain still sharing a maid's damage with her owner when the owner was in another dimension,
+  dead or in spectator mode
+
+- 修复梦云水晶的真实伤害与溅射会波及友方（同一主人的召唤物、同队伍驯服的生物等），以及范围强化会加给其他玩家女仆的问题；现在只作用于敌方，强化只给友方女仆 /
+  Fixed the Dreamcloud Crystal's true damage and splash hitting allies, such as summons of the same owner or tamed
+  animals on the same team, and its area boost applying to other players' maids; they now affect only enemies, and
+  the boost goes only to allied maids
+
+- 修复主人死亡或处于旁观模式时，佩戴发簪的女仆不受任何伤害的问题；主人死亡、不在同一维度或处于旁观模式时，女仆按自身护甲承受伤害 /
+  Fixed maids wearing the Hairpin taking no damage at all while their owner was dead or in spectator mode; when the
+  owner is dead, in another dimension or in spectator mode, the maid now takes the damage through her own armor
+
+- 修复发簪在主人身上换算女仆伤害时消耗主人的伤害吸收、让主人获得短暂受击无敌时间并清除主人无敌标记的问题；被伤害吸收挡下的部分现在也计入女仆受到的伤害 /
+  Fixed the Hairpin consuming the owner's absorption, giving the owner brief hit immunity and clearing the owner's
+  invulnerable flag when converting a maid's damage through the owner; the part that absorption would have blocked
+  now counts toward the maid's damage
+
+- 修复混沌之书拆分伤害后永久清除目标无敌标记，以及目标死亡后仍继续结算剩余分段的问题 /
+  Fixed the Chaos Book permanently clearing the target's invulnerable flag when splitting damage, and continuing to
+  deal the remaining hits after the target had died
+
+- 修复破愈咒锋把被护甲、抗性或伤害吸收挡下的伤害也计入禁疗记录，导致下次命中额外压低目标生命值的问题；首次命中的禁疗次数不再翻倍，被拦下的回血不再抬高记录的生命值，女仆误伤友方生物时不产生禁疗记录 /
+  Fixed the Wound Rime Blade counting damage blocked by armor, resistance or absorption toward its healing block,
+  which pushed the target's health further down on the next hit; the first hit no longer doubles the number of
+  blocked heals, blocked heals no longer raise the recorded health, and allies hit by mistake are no longer recorded
+
+- 修复女仆靠其他模组的复活饰品复活后，饰品刚刷新的同类增益效果被当作死亡前的旧效果一并清除的问题 /
+  Fixed beneficial effects refreshed by another mod's revive bauble being cleared together with the maid's
+  pre-death effects after she was revived
+
+- 修复女仆在拿到铁魔法法术书之前进入过法术战斗（例如被攻击后反击）时，拿到法术书后第一次施法失败、施法动作在重新进入世界前不显示给其他玩家的问题 /
+  Fixed maids that had entered spell combat (for example by fighting back after being attacked) before receiving an
+  Iron's Spells 'n Spellbooks spell book failing their first cast once they had one, with their casting animation not
+  shown to other players until they re-entered the world
+
+- 修复多个法术模组兼容中的问题：拔刀剑的剑技（SA）被打断后有约 5 秒冷却且受冷却缩减影响，换下拔刀剑时立即停止蓄力；新生魔艺的法术只有施放成功后才进入冷却；Psi 会使用女仆持有的全部 CAD，施法前面向目标，并至少有约 0.5 秒冷却；铁魔法的灼烧被打断后不再在地面残留目标区域；诡厄巫法的即时法术可以触发春花-返；妖怪们的归家在没有可用符卡时不再空过一轮 /
+  Fixed several spell mod integrations: SlashBlade Slash Arts now have a cooldown of about 5 seconds after being
+  interrupted, shortened by cooldown reduction, and charging stops at once when the blade is swapped out; Ars
+  Nouveau spells only go on cooldown after a successful cast; Psi uses every CAD the maid carries, faces the target
+  before casting and has a cooldown of at least about 0.5 seconds; an interrupted Iron's Spells 'n Spellbooks Scorch
+  no longer leaves its target area on the ground; Goety instant spells can trigger Spring Bloom: Return; Youkai's
+  Homecoming no longer skips a round when no spell card is available
+
+- 修复玩家在女仆附近时，自己或其他玩家的 Psi 法术伤不到玩家的问题；现在只有女仆施放的 Psi 法术不伤玩家，女仆的投射物在读档后仍然不伤玩家 /
+  Fixed players' own or other players' Psi spells failing to hurt players near a maid; only Psi spells cast by maids
+  are now harmless to players, and maids' projectiles stay harmless after the world is reloaded
+
+- 修复法术白名单界面中可以拿起或移动法术白名单本身的格子错位的问题，并在法术白名单离开原槽位时关闭界面；未安装铁魔法时在该界面放入物品不再崩溃 /
+  Fixed the Spell Whitelist screen locking the wrong inventory slot, which let the Spell Whitelist itself be picked
+  up or moved; the screen now closes when the Spell Whitelist leaves its slot, and placing items in it no longer
+  crashes the game without Iron's Spells 'n Spellbooks
+
+- 修复女仆放在 Curios 饰品栏中的法术书在读档后不施法、且同一本书的法术被重复计入的问题 /
+  Fixed spell books in a maid's Curios slots not being used after the world was reloaded, and the same book's spells
+  being counted twice
+
+- 修复月铃兰在精灵秘境内部或附近仍持续发出指引光尘的问题 /
+  Fixed Yue Linglan continuing to emit guiding dust inside or near the Elven Realm
+
+- 修复寻风之铃搜索时，玩家在结果返回前断线会让其他玩家的搜索一直排队的问题；同一轮搜索中未被选中的隐世之境不再被占用，之后的搜索仍能找到它们 /
+  Fixed a player disconnecting before their Wind Seeking Bell search finished leaving other players' searches stuck
+  in the queue; Hidden Retreats that were checked but not chosen in a search are no longer used up and can still be
+  found by later searches
+
+- 修复在地表极低处进出归隐之地，或生成隐世之境、圣遗礼拜堂时，服务器可能卡死的问题 /
+  Fixed the server possibly freezing when entering or leaving The Retreat, or generating a Hidden Retreat or Relic
+  Chapel, where the surface is very low
+
+- 修复登录时的春节（大年初一至初三）与元宵节祝福在 2027 年及以后仍按 2026 年的公历日期发送的问题；现在按当年的农历日期发送，覆盖到 2050 年 /
+  Fixed the login greetings for the Spring Festival (the first three days of the lunar new year) and the Lantern
+  Festival still using 2026's calendar dates from 2027 on; they now follow each year's lunar dates, through 2050
+
+### 优化 / Improvements
+
+- 馥郁巧思与梦云水晶的效果黑名单、白名单默认值补上了 Spell Engine 系列模组的状态效果，原有条目保留；没有改动过的旧黑名单会自动补上 /
+  The default effect blacklists and whitelists of Fragrant Ingenuity and the Dreamcloud Crystal now also cover the
+  status effects of the Spell Engine family; existing entries are kept, and blacklists left at their old defaults are
+  updated automatically
+
+- 星之魔女的掌心黑洞等标志性或辅助法术施放失败时，不再改射普通远程攻击 /
+  The Stellar Witch no longer falls back to a plain ranged attack when a signature or utility spell such as Palm
+  Black Hole fails to cast
+
+- 虚空漫步持续期间，星锚珍珠冷却结束后可以再次使用，每次重新获得 35 秒虚空漫步并再次眩晕周围敌人，照常消耗 8 点耐久；此前效果持续期间右键不会生效 /
+  The Staranchor Pearl can now be used again while Void Walk is still active once its cooldown ends; each use renews
+  Void Walk for 35 seconds and stuns nearby enemies again, costing 8 durability as usual. Previously it did nothing
+  while the effect lasted
+
+- 法术战斗模式的女仆索敌改为要求能看见目标，不再限制与目标的高度差：高台上或坑底的敌人在射程内也会被攻击，墙后的敌人不再被锁定 /
+  Maids in Spell Combat now require line of sight to a target instead of limiting the height difference: enemies on
+  ledges or in pits within range are attacked, while enemies behind walls are no longer targeted
+
+- 混沌之书、紫荆银冠、梦云水晶等造成的真实伤害能对更多其他模组的生物生效，包括把生命值存在自定义数据里的 Boss；服务器日志不再为每次真实伤害输出一行信息 /
+  True damage from the Chaos Book, Silver Cercis Crown, Dreamcloud Crystal and others now works on more mobs from other
+  mods, including bosses that keep their health in custom data; the server log no longer prints a line for every
+  true damage hit
+
+- 用寻风之铃进入归隐之地的转场期间玩家不受伤害（`/kill` 与虚空等无视无敌的伤害除外），到达后不结算摔落伤害；安装 Sodium 等渲染模组时不再黑屏长时间等待；找不到安全落点而建平台时，不再破坏玩家建筑、含水方块与箱子等方块实体 /
+  While entering The Retreat with the Wind Seeking Bell, players no longer take damage during the transition, except
+  from sources that bypass invulnerability such as `/kill` and the void, and take no fall damage on arrival; the
+  screen no longer stays covered for a long time with rendering mods such as Sodium; when no safe landing spot is
+  found, the platform built in its place no longer destroys player builds, waterlogged blocks or block entities such
+  as chests
+
+- 开启私人归隐之地时，连续约 5 分钟没有玩家、没有锚定核心女仆、也没有进行中的寻风之铃搜索的私人归隐之地会被卸载，以减轻服务器负担；再次进入时重新加载，地形与物品保持不变 /
+  With private Retreats enabled, a private Retreat that has had no players, no Anchor Core maids and no Wind Seeking
+  Bell search in progress for about 5 minutes is now unloaded to reduce server load; it is loaded again when someone
+  enters, with its terrain and items unchanged
+
+- 旧存档补生成星落之庭时不再同步生成未探索的区块，减轻开服和放置结束时的卡顿 /
+  Retroactive Starfall Garden generation in existing worlds no longer generates unexplored chunks on the spot,
+  reducing stutter at server start and when placement finishes
+
+- 大量放置月铃兰时不再造成单次卡顿，查找精灵秘境时也不再加载远处区块 /
+  Placing many Yue Linglan at once no longer causes a spike of lag, and searching for the Elven Realm no longer
+  loads distant chunks
+
+### 升级说明 / Upgrade Notes
+
+- 网络协议版本升到 11，客户端与服务端必须同时升级；与 1.9.2 混用时进服即提示版本不符 /
+  The network protocol version is now 11, so clients and servers must be updated together; mixing with 1.9.2 is
+  rejected with a version mismatch when joining
+
+- 移除三垣连星；旧存档中的三垣连星卷轴或法术书槽位会变成空法术 /
+  Removed Three Enclosures; in existing worlds, Three Enclosures scrolls and spell book slots become empty spells
+
+- 旧存档中已与星之魔女缔约的玩家再次与那位星之魔女交谈或出示归星时，缔约记录会迁移到该玩家名下；其他玩家此后也可以与她缔约 /
+  In existing worlds, a player who had already sworn the oath has the record moved to their own progress the next
+  time they talk to that Stellar Witch or present the Returning Star to her; other players can then swear the oath
+  with her as well
+
+- 私人归隐之地是否空闲只看玩家、锚定核心与寻风之铃搜索，不看 `/forceload` 或其他模组的区块加载器；在私人归隐之地里只靠这些手段保持运转的农场或机器，在无人停留约 5 分钟后会随维度卸载而停止 /
+  Whether a private Retreat is idle depends only on players, Anchor Cores and Wind Seeking Bell searches, not on
+  `/forceload` or other mods' chunk loaders; farms or machines in a private Retreat that rely only on those stop when
+  the dimension unloads after about 5 minutes without visitors
+
+- 被真实伤害击杀的生物，若 2 秒内生命值被恢复到 0 以上，会被重新压回 0，最多 3 次；星之魔女不受影响。其他模组带“死后复活进入下一阶段”机制的 Boss 若被真实伤害击杀，下一阶段可能无法触发 /
+  Mobs killed by true damage are forced back to 0 health, up to 3 times, if their health is restored within
+  2 seconds; the Stellar Witch is exempt. Bosses from other mods that revive into another phase after dying may fail
+  to reach that phase when killed by true damage
+
+- 若关闭了 `autoInstallTlmModelPack` 并手动安装模型包，请手动删除 `tlm_custom_pack` 下旧的 `star_witch_winefox-1.0.0` 目录，否则星之魔女酒狐模型会重复出现 /
+  If `autoInstallTlmModelPack` is disabled and you install the model pack by hand, delete the old
+  `star_witch_winefox-1.0.0` folder from `tlm_custom_pack`, or the Stellar Witch Winefox model will be listed twice
 
 ## 1.9.2-neoforge
 
