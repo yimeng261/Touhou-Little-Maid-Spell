@@ -268,6 +268,73 @@ neoForge.mods.named(mod_id) { sourceSet(sourceSets.iss4) }
 tasks.named('jar') { from(sourceSets.iss4.output) }
 tasks.named('sourcesJar') { from(sourceSets.iss4.allSource) }
 
+// The modern adapter can see main.output. Javac can therefore link a 3.x helper
+// without resolving its field types until a mob is first constructed in game.
+def verifyIronsIsolation = tasks.register('verifyIronsIsolation') {
+    group = 'verification'
+    description = 'Check the shipped classes for links across the two Iron\'s adapters.'
+    inputs.file(tasks.named('jar', Jar).flatMap { it.archiveFile })
+    doLast {
+        def classes = [:]
+        new java.util.zip.ZipFile(inputs.files.singleFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.startsWith(rootPackage + '/') && entry.name.endsWith('.class')) {
+                    // JVM internal names in class constants and descriptors are ASCII.
+                    classes[entry.name - '.class'] = new String(zip.getInputStream(entry).bytes, 'ISO-8859-1')
+                }
+            }
+        }
+        def modern = { name -> name.startsWith(rootPackage + '/compat/iss4/') || name.startsWith(rootPackage + '/mixin/iss4/') }
+        def bridge = rootPackage + '/compat/irons_spellbooks/Iss4Access'
+        def legacy = classes.findAll { name, code ->
+            !modern(name) && !name.startsWith(bridge) && (
+                    name.startsWith(rootPackage + '/compat/irons_spellbooks/') ||
+                    name.startsWith(rootPackage + '/mixin/iss/') ||
+                    name == rootPackage + '/client/spell/CastingAnimateStateAccessor' ||
+                    code.contains('io/redspace/ironsspellbooks/api/') ||
+                    code.contains('io/redspace/ironsspellbooks/capabilities/magic/SyncedSpellData'))
+        }.keySet()
+        def errors = []
+        classes.each { name, code ->
+            if (modern(name)) {
+                if (code.contains('io/redspace/ironsspellbooks/api/')) errors << "$name uses the 3.x API"
+                (code =~ /com\/github\/yimeng261\/maidspell\/[\w\/$]+/).each { ref ->
+                    if (legacy.contains(ref)) errors << "$name -> $ref"
+                }
+            } else if (code.contains('io/redspace/skillcasting/') || code.contains(rootPackage + '/compat/iss4/')
+                    || code.contains(rootPackage + '/mixin/iss4/')) {
+                errors << "$name links the 4.x implementation"
+            }
+            if (name.startsWith(bridge) && code.contains('io/redspace/ironsspellbooks/')) errors << "$name links Iron's"
+        }
+        if (errors) throw new GradleException(errors.unique().join('\n'))
+    }
+}
+tasks.named('check') { dependsOn verifyIronsIsolation }
+
+// Dedicated-server regression tests. The fixture and test classes never enter the release jar.
+def ironsTest = providers.gradleProperty('ironsGameTest').orNull
+if (ironsTest != null) {
+    if (!(ironsTest in ['3', '4', 'none'])) throw new GradleException('Expected -PironsGameTest=3, 4 or none')
+    sourceSets {
+        ironsTestMod {
+            if (ironsTest == 'none') {
+                java.exclude '**/IronsCombatGameTest.java'
+            } else {
+                java.srcDir("src/ironsTestMod/iss$ironsTest")
+            }
+            compileClasspath = ironsTest == '4'
+                    ? sourceSets.iss4.output + sourceSets.iss4.compileClasspath
+                    : sourceSets.main.output + sourceSets.main.compileClasspath
+        }
+    }
+    neoForge.mods.named(mod_id) { sourceSet(sourceSets.ironsTestMod) }
+    neoForge.runs.named('gameTestServer') {
+        gameDirectory = file("build/ironsGameTest/$ironsTest")
+        systemProperty 'maidspell.expectedIrons', ironsTest
+    }
+}
+
 dependencies {
     // hurt 头部插桩 coremod：发布时嵌套进主 jar；开发运行时放在类路径上，由 FML 按 jar 清单识别为 LIBRARY
     jarJar(project(':')) {
@@ -284,9 +351,9 @@ dependencies {
     compileOnly("io.redspace:irons_spellbooks:$minecraft_version-$irons_spells_version")
     iss4Api("io.redspace:irons_spellbooks:$minecraft_version-$irons4_version")
     iss4Api("io.redspace:skillcasting:$minecraft_version-$skillcasting_version")
-    if (providers.gradleProperty("runIrons4").isPresent()) {
+    if (ironsTest == "4" || (ironsTest == null && providers.gradleProperty("runIrons4").isPresent())) {
         runtimeOnly files(configurations.iss4Api)
-    } else {
+    } else if (ironsTest != "none") {
         runtimeOnly("io.redspace:irons_spellbooks:$minecraft_version-$irons_spells_version")
     }
     // Iron's Lib
