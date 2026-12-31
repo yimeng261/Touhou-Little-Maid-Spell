@@ -75,7 +75,7 @@ class MissingModMinimalTest {
                     "touhou_little_maid:projectile_protect_bauble", "touhou_little_maid:magic_protect_bauble",
                     "touhou_little_maid:fall_protect_bauble", "touhou_little_maid:drown_protect_bauble",
                     "touhou_little_maid:nimble_fabric", "touhou_little_maid:item_magnet_bauble",
-                    "touhou_little_maid:substitute_jizo", "minecraft:totem_of_undying"),
+                    "minecraft:totem_of_undying"),
             "chests/hidden_hetreat_spell", Set.of("minecraft:paper", "minecraft:book", "minecraft:enchanted_book",
                     "minecraft:lapis_lazuli", "minecraft:experience_bottle"),
             "chests/hidden_hetreat_stuff", Set.of("minecraft:amethyst_shard", "minecraft:ender_pearl",
