@@ -4,6 +4,8 @@ import com.github.yimeng261.maidspell.Global;
 import com.github.yimeng261.maidspell.client.ClientMaidRemovalGuard;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.api.entity.AnchoredEntityMaid;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -14,7 +16,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -28,10 +29,10 @@ public class ClientPacketListenerMixin {
     @Shadow
     private ClientLevel level;
 
-    @Redirect(method = "handleTeleportEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpTo(DDDFFI)V"))
-    private void injectHandleTeleportEntity(Entity entity, double x, double y, double z, float yRot, float xRot, int steps) {
+    @WrapOperation(method = "handleTeleportEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpTo(DDDFFI)V"))
+    private void injectHandleTeleportEntity(Entity entity, double x, double y, double z, float yRot, float xRot, int steps, Operation<Void> original) {
         if (!(entity instanceof EntityMaid maid)) {
-            entity.lerpTo(x, y, z, yRot, xRot, steps);
+            original.call(entity, x, y, z, yRot, xRot, steps);
             return;
         }
         ChunkPos chunkPos = maid.chunkPosition();
@@ -42,7 +43,7 @@ public class ClientPacketListenerMixin {
             entity.setXRot(xRot % 360.0F);
             return;
         }
-        entity.lerpTo(x, y, z, yRot, xRot, steps);
+        original.call(entity, x, y, z, yRot, xRot, steps);
     }
 
     @Inject(
