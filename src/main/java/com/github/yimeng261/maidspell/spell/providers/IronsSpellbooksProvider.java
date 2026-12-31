@@ -467,6 +467,13 @@ public class IronsSpellbooksProvider extends ISpellBookProvider<MaidIronsSpellDa
 
         AbstractSpell spell = spellData.getSpell();
         try {
+            // 首段已经完成收尾，重施瞬发法术时只触发一次客户端动画同步而不改动重施数据。
+            if (spell.getCastType() == CastType.INSTANT) {
+                var synced = data.getMagicData().getSyncedData();
+                var slot = synced.getCastingEquipmentSlot();
+                synced.setIsCasting(true, spell.getSpellId(), spellData.getLevel(), slot);
+                synced.setIsCasting(false, "", 0, slot);
+            }
             invokeSpellOnCast(maid, data, spellData, session.getCastSource());
             int remaining = session.consumeRecast();
             if (remaining <= 0 || !data.getMagicData().getPlayerRecasts().hasRecastForSpell(spell.getSpellId())) {

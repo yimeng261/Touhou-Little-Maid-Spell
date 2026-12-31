@@ -101,11 +101,14 @@ public class MagicCastingAnimateState implements IMagicCastingState {
             castingSpell = lastCastingSpell;
             phase = CastingPhase.END;
             instantCastSpellType = lastCastingSpell.getSpell();
+            // 车万女仆会先判断取消标记再请求收尾动画，提前把停止型收尾记为取消以免循环轨道停不下来。
+            var finish = instantCastSpellType.getCastFinishAnimation();
+            cancelled = !finish.isPass && finish.getForMob().isEmpty();
         } else if (clientIsCasting && !oldIsCasting) {
+            cancelled = false;
             phase = CastingPhase.START;
             if (castingSpell.getSpell().getCastType() == CastType.INSTANT) {
                 instantCastSpellType = castingSpell.getSpell();
-                // castingSpell.getSpell().onClientPreCast(caster.level(), castingSpell.getLevel(), caster, InteractionHand.MAIN_HAND, data.getMagicData());
                 castingSpell = SpellData.EMPTY;
                 phase = CastingPhase.INSTANT;
             } else  {
