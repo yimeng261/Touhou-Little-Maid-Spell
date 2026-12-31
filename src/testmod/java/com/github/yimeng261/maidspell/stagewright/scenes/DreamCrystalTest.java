@@ -143,21 +143,38 @@ class DreamCrystalTest {
 
     // ---- 范围强化 ----
 
-    /** 20 格内的其他女仆获得攻击加成，20 格外的没有；佩戴者走远后约 2 秒内加成消失。 */
-    @DisplayName("20 格内其他女仆获得攻击加成，20 格外没有，佩戴者走远后加成消失")
+    /** 20 格内的友方女仆获得攻击加成，20 格外与非友方女仆没有；佩戴者走远后约 2 秒内加成消失。 */
+    @DisplayName("20 格内友方女仆获得攻击加成，20 格外与非友方没有，佩戴者走远后加成消失")
     @Test
     void rangeBoost(Game game, @Plot.Size(x = 128, y = 32, z = 128) @Plot.Centered Plot plot, TestReporter reporter) {
         Stage ctx = Stage.flat(game, plot, reporter).fastForward();
         plot.fill(-64, 0, -64, 63, 0, 63, Blocks.GRASS_BLOCK);
+        ServerPlayer owner = ctx.get(() -> Owners.visitor(ctx, "dream_boost_owner", -2, 0, 0));
+        ServerPlayer other = ctx.get(() -> Owners.visitor(ctx, "dream_boost_other", -4, 0, 0));
         EntityMaid wearer = ctx.get(() -> {
             EntityMaid spawned = Actors.sittingMaid(ctx, 0, 0, 0);
+            Owners.own(spawned, owner);
             Actors.equipBauble(spawned, CRYSTAL);
             return spawned;
         });
-        EntityMaid near = ctx.get(() -> Actors.sittingMaid(ctx, 10, 0, 0));
-        EntityMaid far = ctx.get(() -> Actors.sittingMaid(ctx, 0, 0, 24));
-        ctx.await(40, "近处的女仆获得攻击加成", () -> boosted(near));
+        EntityMaid near = ctx.get(() -> {
+            EntityMaid spawned = Actors.sittingMaid(ctx, 10, 0, 0);
+            Owners.own(spawned, owner);
+            return spawned;
+        });
+        EntityMaid stranger = ctx.get(() -> {
+            EntityMaid spawned = Actors.sittingMaid(ctx, 5, 0, 0);
+            Owners.own(spawned, other);
+            return spawned;
+        });
+        EntityMaid far = ctx.get(() -> {
+            EntityMaid spawned = Actors.sittingMaid(ctx, 0, 0, 24);
+            Owners.own(spawned, owner);
+            return spawned;
+        });
+        ctx.await(40, "近处的友方女仆获得攻击加成", () -> boosted(near));
         ctx.run(() -> {
+            ctx.check(boosted(stranger)).as("其他玩家的近处女仆有攻击加成").isFalse();
             ctx.check(boosted(far)).as("24 格外的女仆有攻击加成").isFalse();
             ctx.check(boosted(wearer)).as("佩戴者自己有范围攻击加成").isFalse();
             wearer.teleportTo(wearer.getX() - 60, wearer.getY(), wearer.getZ());
