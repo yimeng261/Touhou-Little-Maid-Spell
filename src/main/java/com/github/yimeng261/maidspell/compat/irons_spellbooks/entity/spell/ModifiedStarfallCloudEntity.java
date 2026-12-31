@@ -3,10 +3,10 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.MagicalWinefoxBossEntity;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import io.redspace.ironsspellbooks.api.util.Utils;
 import io.redspace.ironsspellbooks.capabilities.magic.MagicManager;
-import io.redspace.ironsspellbooks.damage.DamageSources;
 import io.redspace.ironsspellbooks.util.ParticleHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -148,7 +148,7 @@ public class ModifiedStarfallCloudEntity extends Entity {
                 && !target.isSpectator()
                 && target.canBeHitByProjectile()
                 && target.distanceToSqr(caster) <= TARGET_RANGE_SQR
-                && !DamageSources.isFriendlyFireBetween(caster, target)
+                && !IronsPlatform.isFriendlyFireBetween(caster, target)
                 && !MaidSpellAllyResolver.areFriendly(caster, target);
     }
 
@@ -181,7 +181,7 @@ public class ModifiedStarfallCloudEntity extends Entity {
 
         comet.shoot(initialDirection, 0.075F);
         comet.setDamage(cometDamage);
-        comet.setExplosionRadius(2.0F);
+        IronsPlatform.setCometRadius(comet, 2.0F);
         level().addFreshEntity(comet);
 
         level().playSound(null, spawn.x, spawn.y, spawn.z, SoundEvents.FIREWORK_ROCKET_LAUNCH,

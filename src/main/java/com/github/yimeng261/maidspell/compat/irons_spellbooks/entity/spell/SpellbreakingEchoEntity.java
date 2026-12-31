@@ -1,10 +1,10 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import io.redspace.ironsspellbooks.entity.mobs.AntiMagicSusceptible;
-import io.redspace.ironsspellbooks.entity.mobs.IMagicSummon;
 import io.redspace.ironsspellbooks.entity.spells.black_hole.BlackHole;
 import io.redspace.ironsspellbooks.entity.spells.root.RootEntity;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -222,7 +222,7 @@ public class SpellbreakingEchoEntity extends BlackHole {
             if (entity instanceof RootEntity) {
                 return true;
             }
-            boolean dispellable = entity instanceof IMagicSummon || entity instanceof Projectile
+            boolean dispellable = IronsPlatform.isSummon(entity) || entity instanceof Projectile
                     || entity instanceof AntiMagicSusceptible && !(entity instanceof LivingEntity);
             // 弹射物与召唤物经主人链解析到射出者、召唤者再比对
             return dispellable && !friendly.test(entity);

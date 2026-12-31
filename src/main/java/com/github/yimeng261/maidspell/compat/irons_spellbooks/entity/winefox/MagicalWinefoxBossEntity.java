@@ -6,15 +6,13 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.portal.DimensionTransition;
-import com.github.tartaricacid.touhoulittlemaid.api.animation.IMagicCastingState;
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
 import com.github.tartaricacid.touhoulittlemaid.init.InitItems;
 import com.github.yimeng261.maidspell.compat.touhou_little_maid.StellarWitchStarterMaid;
-import com.github.yimeng261.maidspell.client.animation.MagicCastingAnimateState;
-import com.github.yimeng261.maidspell.client.spell.CastingAnimateStateAccessor;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.DelayedServerTasks;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.NpcMerchantTrading;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.item.StarShadowLongswordItem;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.item.StarShadowStaffItem;
@@ -31,18 +29,12 @@ import com.github.yimeng261.maidspell.api.IPersistentEncounterEntity;
 import com.github.yimeng261.maidspell.api.IMovementGuardedEntity;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.IBossSyncedDataGuard;
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.MobRecasts;
 import com.github.yimeng261.maidspell.utils.BossLifecycleAccess;
 import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.registries.MobEffectRegistry;
-import io.redspace.ironsspellbooks.capabilities.magic.SummonManager;
-import io.redspace.ironsspellbooks.capabilities.magic.SyncedSpellData;
-import io.redspace.ironsspellbooks.entity.mobs.IMagicSummon;
 import io.redspace.ironsspellbooks.entity.mobs.abstract_spell_casting_mob.AbstractSpellCastingMob;
-import io.redspace.ironsspellbooks.network.casting.SyncEntityDataPacket;
-import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.HashSet;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -144,7 +136,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
-    implements Enemy, IMaid, CastingAnimateStateAccessor, ITrueDamageRedirect, Merchant,
+    implements Enemy, IMaid, ITrueDamageRedirect, Merchant,
         IPersistentEncounterEntity, IBossSyncedDataGuard, IBossDamageClamp, IAuthoritativeHealth,
         IMovementGuardedEntity {
     static final String RETIRED_MAID_TAG = "MaidSpellWinefoxRetired";
@@ -492,22 +484,11 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
      */
     private final WinefoxCastingAnimateState castingAnimateState = new WinefoxCastingAnimateState();
 
-    /**
-     * 施法动画那一份状态，由 {@code ISSCastingAnimationProvider} 读，只在客户端读写。
-     *
-     * <p>与上面那份 {@link #castingAnimateState} 不是一回事：这一份喂的是施法，
-     * 上面那份喂的是近战 / 转阶段 / 战败。
-     * 普通女仆的这一份由 {@code MaidEntityAnimateStateMixin} 挂上去，酒狐不是 {@code EntityMaid}，
-     * 只能自己实现 {@link CastingAnimateStateAccessor}。
-     */
-    private final MagicCastingAnimateState issCastingAnimateState =
-        new MagicCastingAnimateState(IMagicCastingState.CastingPhase.NONE);
-
-    private final MobRecasts mobRecasts;
+    private final WinefoxCastBridge castBridge;
 
     public MagicalWinefoxBossEntity(EntityType<? extends MagicalWinefoxBossEntity> entityType, Level level) {
         super(entityType, level);
-        this.mobRecasts = level.isClientSide ? null : new MobRecasts(this, getMagicData());
+        this.castBridge = new WinefoxCastBridge(this);
         this.healthReady = true;
         this.healthState.setHealth(super.getHealth());
         this.authoritativeHealthReady = true;
@@ -591,7 +572,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         if (!this.level().isClientSide) {
             // 这三种状态下 serverAiStep 不跑，残留标志没人消费。
             if (this.isSeated() || this.isDefeated() || this.returnHomeTicks > 0) {
-                this.maidspell$clearStaleCastingFlag("immobile");
+                this.castBridge.clearStaleCasting("immobile");
             }
             if (this.isCastingPalmBlackHole()) {
                 this.ensurePalmBlackHoleShroud();
@@ -2025,22 +2006,31 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     public void cancelCast() {
         super.cancelCast();
         if (this.spellController != null) this.spellController.clear();
-        // ISS 只在 castingSpell 非空时复位；读档残影没有 castingSpell。
-        this.maidspell$clearStaleCastingFlag("cancel");
+        this.castBridge.onCancelCast();
     }
 
-    /** 只清 isCasting，spell id/level/slot 原样写回，下面的日志据此报出残留的是哪个法术。 */
-    private void maidspell$clearStaleCastingFlag(String reason) {
-        if (this.level().isClientSide || !this.isCasting()) {
-            return;
-        }
-        SyncedSpellData synced = this.getMagicData().getSyncedData();
-        synced.setIsCasting(false, synced.getCastingSpellId(), synced.getCastingSpellLevel(),
-            synced.getCastingEquipmentSlot());
+    public WinefoxCastBridge castBridge() {
+        return this.castBridge;
+    }
+
+    boolean isSwordPrisonComboActive() {
+        return this.swordPrisonCombo.isActive();
+    }
+
+    void recordStaleCastClear() {
         ++this.staleCastClears;
-        com.github.yimeng261.maidspell.Global.LOGGER.warn(
-            "Cleared stale Winefox cast ({}): {} level={} entity={}",
-            reason, synced.getCastingSpellId(), synced.getCastingSpellLevel(), this.getUUID());
+    }
+
+    void onSpellReleased(String releasedSpellId, boolean wasSwordCombo, boolean copied) {
+        if (ModifiedTeleportSpell.SPELL_ID.toString().equals(releasedSpellId)) {
+            this.swordPrisonCombo.spellReleased(WinefoxBossSpellAction.MODIFIED_TELEPORT);
+        } else if (StarShadowStrikeSpell.SPELL_ID.toString().equals(releasedSpellId)) {
+            this.swordPrisonCombo.spellReleased(WinefoxBossSpellAction.STAR_SHADOW_STRIKE);
+        }
+        if (!this.swordPrisonCombo.isActive()) this.swordPrisonComboTarget = null;
+        if (!copied && !wasSwordCombo && !this.swordPrisonCombo.isActive()) {
+            WinefoxSpellMimic.afterSpell(this);
+        }
     }
 
     /**
@@ -2308,7 +2298,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     public boolean isCastingPalmBlackHole() {
         return this.isCasting() && this.isPhaseTwo() && this.isBattleActive()
             && com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.PalmBlackHoleSpell
-                .SPELL_ID.toString().equals(this.getMagicData().getCastingSpellId());
+                .SPELL_ID.toString().equals(IronsPlatform.activeSpellId(this));
     }
 
     /** 掌心黑洞法术在生成仪式实体之前调用。 */
@@ -2422,35 +2412,28 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         this.beginAction(WinefoxAction.DIZZY);
     }
 
-    @Override
-    public void initiateCastSpell(AbstractSpell spell, int spellLevel) {
-        if (this.level().isClientSide) {
-            super.initiateCastSpell(spell, spellLevel);
-            return;
+    public boolean startSpell(AbstractSpell spell, int spellLevel, @Nullable LivingEntity selected,
+                              boolean needsTargetData, boolean copy) {
+        if (this.level().isClientSide || this.isCasting() || this.isBusyCombatAction() || StaranchorStunEffect.isStunned(this)) {
+            return false;
         }
-        if (this.isCasting() || this.isBusyCombatAction() || StaranchorStunEffect.isStunned(this)) {
-            return;
-        }
+        ResourceLocation spellId = IronsPlatform.spellId(spell);
         if (this.swordPrisonCombo.isActive()) {
             WinefoxSwordCombo.Step step = this.swordPrisonCombo.step(this.tickCount);
             boolean expected = step == WinefoxSwordCombo.Step.FLASH
-                && ModifiedTeleportSpell.SPELL_ID.equals(spell.getSpellResource())
+                && ModifiedTeleportSpell.SPELL_ID.equals(spellId)
                 || step == WinefoxSwordCombo.Step.SLASH
-                && StarShadowStrikeSpell.SPELL_ID.equals(spell.getSpellResource());
-            if (!expected) return;
+                && StarShadowStrikeSpell.SPELL_ID.equals(spellId);
+            if (!expected) return false;
         }
-        if (SwordPrisonSpell.SPELL_ID.equals(spell.getSpellResource())) {
+        if (SwordPrisonSpell.SPELL_ID.equals(spellId)) {
             LivingEntity target = this.getTarget();
             if (!this.isViableTarget(target) || !this.teleportAwayFrom(target, 6.0D, 6.0D)) {
-                return;
+                return false;
             }
             this.getNavigation().stop();
         }
-        super.initiateCastSpell(spell, spellLevel);
-    }
-
-    void clearCopiedRecast(String id) {
-        mobRecasts.remove(id);
+        return this.castBridge.startSpell(spell, spellLevel, selected, needsTargetData, copy);
     }
 
     public void recoverAfterSwordPrison(LivingEntity target) {
@@ -3054,31 +3037,9 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     @Override
     protected void customServerAiStep() {
-        mobRecasts.tick();
-        boolean wasCasting = this.isCasting();
-        boolean wasSwordCombo = this.swordPrisonCombo.isActive();
-        String castingSpellId = this.getMagicData().getCastingSpellId();
-        int castTicksRemaining = this.getMagicData().getCastDurationRemaining();
+        this.castBridge.beforeCustomServerAiStep();
         super.customServerAiStep();
-        if (wasCasting && !this.isCasting() && castTicksRemaining <= 1) {
-            mobRecasts.released(castingSpellId);
-        }
-        // AbstractSpellCastingMob performs the spell's onCast callback and
-        // clears its MagicData in this method. A transition from one tick of
-        // casting to idle therefore marks a real release, while a cancelled
-        // long cast still has more than one tick remaining and is ignored.
-        if (wasCasting && !this.isCasting() && castTicksRemaining <= 1
-                && this.isBattleActive() && !this.isTransitioning()) {
-            if (ModifiedTeleportSpell.SPELL_ID.toString().equals(castingSpellId)) {
-                this.swordPrisonCombo.spellReleased(WinefoxBossSpellAction.MODIFIED_TELEPORT);
-            } else if (StarShadowStrikeSpell.SPELL_ID.toString().equals(castingSpellId)) {
-                this.swordPrisonCombo.spellReleased(WinefoxBossSpellAction.STAR_SHADOW_STRIKE);
-            }
-            if (!this.swordPrisonCombo.isActive()) this.swordPrisonComboTarget = null;
-            if (!wasSwordCombo && !this.swordPrisonCombo.isActive()) {
-                WinefoxSpellMimic.afterSpell(this);
-            }
-        }
+        this.castBridge.afterCustomServerAiStep();
         // 坐着的情况不在这儿处理：isImmobile() 为真时整条 serverAiStep 都不跑，
         if (this.returnHomeTicks > 0) {
             // 已经宣布收场、正在回秋千的路上，这 60t 里不许再锁新目标：
@@ -4459,15 +4420,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                 && MaidSpellAllyResolver.resolveResponsibleEntity(candidate).orElse(null) == this)) {
             entity.discard();
         }
-        for (UUID uuid : SummonManager.getSummons(this)) {
-            Entity summon = serverLevel.getEntity(uuid);
-            if (summon instanceof IMagicSummon magicSummon) {
-                magicSummon.onUnSummon();
-            } else if (summon != null) {
-                summon.discard();
-            }
-        }
-        if (mobRecasts != null) mobRecasts.clear();
+        this.castBridge.clearSummonsAndRecasts(serverLevel);
     }
 
 
@@ -4628,9 +4581,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         }
         super.readAdditionalSaveData(tag);
         // 兜底：施法状态若不经上面这几个 NBT 键恢复，这里一并复位。
-        if (!this.level().isClientSide && this.isCasting()) {
-            this.getMagicData().resetCastingState();
-        }
+        this.castBridge.resetCastingOnLoad();
         this.entityData.set(PHASE_TWO, tag.getBoolean("WinefoxPhaseTwo"));
         this.highDamageGuard.setPending(tag.getBoolean("WinefoxHighDamageGuard"), this.tickCount);
         NbtUtils.readBlockPos(tag, "WinefoxHomePos").ifPresent(pos -> this.homePos = pos);
@@ -4864,7 +4815,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             }
             player.connection.send(new ClientboundTeleportEntityPacket(this));
             this.resendHealthTo(player);
-            this.resendCastingStateTo(player);
+            this.castBridge.resendCastingStateTo(player);
         }
     }
 
@@ -4929,7 +4880,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             return;
         }
         this.clearDefeatLesson();
-        this.maidspell$clearStaleCastingFlag("repair");
+        this.castBridge.clearStaleCasting("repair");
         if (this.maidspell$encounterState() != WinefoxEncounterState.RETURNING) {
             this.maidspell$forceReturningForRepair();
         }
@@ -5027,8 +4978,8 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             + "#" + this.entityData.get(ENCOUNTER_SERIAL) + " " + this.maidspell$encounterState()
             + " health=" + this.maidspell$authoritativeHealth() + "/" + this.maidspell$bossMaxHealth()
             + " phase=" + (this.isPhaseTwo() ? 2 : 1)
-            + " spell=" + (this.isCasting() ? this.getMagicData().getCastingSpellId() : "none")
-            + " castRemaining=" + this.getMagicData().getCastDurationRemaining()
+            + " spell=" + (this.isCasting() ? IronsPlatform.activeSpellId(this) : "none")
+            + " castRemaining=" + IronsPlatform.castDurationRemaining(this)
             + " staleClears=" + this.staleCastClears
             + " reward=" + this.maidspell$rewardState() + " unattributed=" + this.unattributedDamage
             + " home=" + (this.homePos == null ? "unset" : this.homePos.toShortString())
@@ -5068,7 +5019,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
         this.bossEvent.addPlayer(player);
-        this.resendCastingStateTo(player);
+        this.castBridge.resendCastingStateTo(player);
         this.resendHealthTo(player);
     }
 
@@ -5084,15 +5035,6 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
             SynchedEntityData.DataValue.create(ENCOUNTER_STATE, this.entityData.get(ENCOUNTER_STATE)),
             SynchedEntityData.DataValue.create(REWARD_STATE, this.entityData.get(REWARD_STATE)),
             SynchedEntityData.DataValue.create(ENCOUNTER_SERIAL, this.entityData.get(ENCOUNTER_SERIAL)))));
-    }
-
-    /** ISS 只在状态变化时同步施法，新追踪者需要主动补发当前状态。 */
-    private void resendCastingStateTo(ServerPlayer player) {
-        if (this.level().isClientSide || !this.isCasting()) {
-            return;
-        }
-        PacketDistributor.sendToPlayer(player,
-            new SyncEntityDataPacket(this.getMagicData().getSyncedData(), this));
     }
 
     @Override
@@ -5141,11 +5083,6 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     public WinefoxCastingAnimateState castingAnimateState() {
         return this.castingAnimateState;
-    }
-
-    @Override
-    public MagicCastingAnimateState maidspell$getCastingAnimateState() {
-        return this.issCastingAnimateState;
     }
 
     /** 战败不走原版死亡计时；显式调用也不能移除这个持久 Boss。 */

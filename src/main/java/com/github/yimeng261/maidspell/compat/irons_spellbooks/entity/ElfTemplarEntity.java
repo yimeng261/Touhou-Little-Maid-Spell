@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.base.AbstractSpellMeleeMob;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.sound.MaidSpellSounds;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
@@ -58,7 +59,7 @@ public class ElfTemplarEntity extends AbstractSpellMeleeMob implements IMerchant
                 .add(Attributes.FOLLOW_RANGE, 24.0)
                 .add(Attributes.ENTITY_INTERACTION_RANGE, 3.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.25)
-                .add(AttributeRegistry.CAST_TIME_REDUCTION, 1.5);
+                .add(IronsPlatform.castTimeReductionAttribute(), 1.5);
     }
 
     @Override

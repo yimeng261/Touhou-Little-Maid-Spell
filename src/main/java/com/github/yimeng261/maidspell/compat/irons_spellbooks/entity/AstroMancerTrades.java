@@ -2,8 +2,8 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
-import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
 import io.redspace.ironsspellbooks.registries.ItemRegistry;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -96,7 +96,7 @@ public final class AstroMancerTrades {
 
     private static ItemStack scroll(AbstractSpell spell) {
         ItemStack scroll = new ItemStack(ItemRegistry.SCROLL.get());
-        ISpellContainer.createScrollContainer(spell, SCROLL_LEVEL, scroll);
+        IronsPlatform.setScrollSpell(scroll, spell, SCROLL_LEVEL);
         return scroll;
     }
 

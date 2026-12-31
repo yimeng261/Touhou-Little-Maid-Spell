@@ -1,21 +1,17 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
-import io.redspace.ironsspellbooks.api.entity.IMagicEntity;
-import io.redspace.ironsspellbooks.api.magic.MagicData;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
-import io.redspace.ironsspellbooks.api.spells.CastType;
-import io.redspace.ironsspellbooks.capabilities.magic.TargetEntityCastData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
@@ -34,7 +30,7 @@ public final class WinefoxBossSpells {
     public static void addAttributes(AttributeSupplier.Builder builder) {
         builder.add(AttributeRegistry.MAX_MANA, 1_000_000.0D)
                 .add(AttributeRegistry.SPELL_POWER, 1.0D)
-                .add(AttributeRegistry.CASTING_MOVESPEED, 1.0D)
+                .add(IronsPlatform.castingMovespeedAttribute(), 1.0D)
                 .add(AttributeRegistry.ENDER_SPELL_POWER, 1.2D)
                 .add(AttributeRegistry.FIRE_SPELL_POWER, 1.0D)
                 .add(AttributeRegistry.LIGHTNING_SPELL_POWER, 1.0D)
@@ -72,27 +68,13 @@ public final class WinefoxBossSpells {
             faceTarget(boss, target);
         }
 
-        MagicData magicData = boss.getMagicData();
-        if (needsTargetData(action)) {
-            // 必须在 initiateCastSpell 之前设：它内部的 onServerPreCast 就要读这份数据。
-            // MagicData.initiateCast 不会碰 additionalCastData，所以设了不会被冲掉（已核对）。
-            magicData.setAdditionalCastData(new TargetEntityCastData(target));
-        }
-
-        boss.initiateCastSpell(spell, clampedLevel);
-        // initiateCastSpell 是 void 的：法术为 none、或 checkPreCastConditions 不通过时会静默放弃。
-        // 上面已确保进来时不在施法，所以这里为 true 就说明这一发确实起来了。
-        return boss.isCasting();
+        return boss.startSpell(spell, clampedLevel, target, needsTargetData(action), false);
     }
 
-    /**
-     * Cast a spell copied from a player or maid without waiting through its
-     * normal wind-up. The regular mob entry point is still used so its target
-     * data and pre-cast hooks remain compatible with Iron's Spellbooks.
-     */
+    /** 立即施放从玩家或女仆复制来的法术，跳过常规吟唱时间。 */
     public static boolean castInstant(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
                                       AbstractSpell spell, int spellLevel) {
-        if (boss.level().isClientSide || spell == null || spell == SpellRegistry.none()
+        if (boss.level().isClientSide || !IronsPlatform.isValidSpell(spell)
                 || boss.isCasting()) {
             return false;
         }
@@ -101,37 +83,19 @@ public final class WinefoxBossSpells {
             faceTarget(boss, target);
         }
         int level = Mth.clamp(spellLevel, 1, 10);
-        boss.initiateCastSpell(spell, level);
-        if (!boss.isCasting()) {
-            return false;
-        }
-        MagicData magicData = boss.getMagicData();
-        try {
-            spell.onCast(boss.level(), level, boss, io.redspace.ironsspellbooks.api.spells.CastSource.MOB, magicData);
-            if (spell.getCastType() == CastType.CONTINUOUS) {
-                // 部分 3.x 持续法术（如烈焰风暴）只在服务端施法刻里生效，需要补推首个施法刻。
-                magicData.handleCastDuration();
-                spell.onServerCastTick(boss.level(), level, boss, magicData);
-            }
-        } finally {
-            boss.clearCopiedRecast(spell.getSpellId());
-            boss.castComplete();
-        }
-        return true;
+        return boss.startSpell(spell, level, target, false, true);
     }
 
     public static boolean castCustom(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
                                      WinefoxSpellChoice choice) {
         if (boss.level().isClientSide || boss.isCasting() || choice == null) return false;
         AbstractSpell spell = SpellRegistry.getSpell(ResourceLocation.parse(choice.id()));
-        if (spell == SpellRegistry.none()) return false;
+        if (!IronsPlatform.isValidSpell(spell)) return false;
         try {
-            if (IAuthoritativeHealth.combatAlive(target)) faceTarget(boss, target);
-            if (IAuthoritativeHealth.combatAlive(target)) {
-                boss.getMagicData().setAdditionalCastData(new TargetEntityCastData(target));
-            }
-            boss.initiateCastSpell(spell, Mth.clamp(choice.level(), 1, Math.max(1, spell.getMaxLevel())));
-            return boss.isCasting();
+            boolean hasTarget = IAuthoritativeHealth.combatAlive(target);
+            if (hasTarget) faceTarget(boss, target);
+            return boss.startSpell(spell, Mth.clamp(choice.level(), 1, Math.max(1, spell.getMaxLevel())),
+                    target, hasTarget, false);
         } catch (RuntimeException exception) {
             boss.cancelCast();
             com.github.yimeng261.maidspell.MaidSpellMod.LOGGER.warn(
@@ -142,12 +106,13 @@ public final class WinefoxBossSpells {
 
     public static int customCooldown(WinefoxSpellChoice choice, double scale) {
         AbstractSpell spell = SpellRegistry.getSpell(ResourceLocation.parse(choice.id()));
-        return spell == SpellRegistry.none() ? 20 : Math.max(1, Mth.ceil(spell.getSpellCooldown() * scale));
+        return !IronsPlatform.isValidSpell(spell) ? 20
+                : Math.max(1, Mth.ceil(IronsPlatform.baseCooldownTicks(spell) * scale));
     }
 
     static WinefoxSpellChoice choiceFor(WinefoxBossSpellAction action, boolean secondPhase) {
         AbstractSpell spell = getSpell(action);
-        if (spell == SpellRegistry.none()) return null;
+        if (!IronsPlatform.isValidSpell(spell)) return null;
         int level = secondPhase ? switch (action) {
             case COMPANION_BLACK_HOLE, SPELLBREAKING_ECHO -> 1;
             case VOID_PHASE -> 2;
@@ -165,7 +130,7 @@ public final class WinefoxBossSpells {
             case THREE_ENCLOSURES -> 3;
             default -> 5;
         };
-        return WinefoxSpellChoice.valid(spell.getSpellId(), level);
+        return WinefoxSpellChoice.valid(IronsPlatform.spellId(spell).toString(), level);
     }
 
     public static List<WinefoxSpellChoice> defaultChoices(boolean secondPhase) {
@@ -182,10 +147,7 @@ public final class WinefoxBossSpells {
     }
 
     public static boolean isCasting(LivingEntity entity) {
-        if (entity instanceof Player) {
-            return MagicData.getPlayerMagicData(entity).isCasting();
-        }
-        return entity instanceof IMagicEntity magicEntity && magicEntity.isCasting();
+        return IronsPlatform.isCastingSpell(entity);
     }
 
     public static boolean hasVoidPhase(LivingEntity boss) {
@@ -199,7 +161,7 @@ public final class WinefoxBossSpells {
      * 铁魔法调平衡的时候她跟着一起变，不会悄悄跑偏。倍率是她相对普通施法者的加速。
      */
     public static int getCooldownTicks(WinefoxBossSpellAction action, double multiplier) {
-        return Math.max(1, Mth.ceil(getSpell(action).getSpellCooldown() * multiplier));
+        return Math.max(1, Mth.ceil(IronsPlatform.baseCooldownTicks(getSpell(action)) * multiplier));
     }
 
     /**
@@ -208,7 +170,7 @@ public final class WinefoxBossSpells {
      */
     public static boolean isSpellAvailable(WinefoxBossSpellAction action) {
         return action != WinefoxBossSpellAction.ARCANE_SHACKLE
-                || SpellRegistry.getSpell(ARCANE_SHACKLE_ID) != SpellRegistry.none();
+                || IronsPlatform.isValidSpell(SpellRegistry.getSpell(ARCANE_SHACKLE_ID));
     }
 
     /**
@@ -220,7 +182,7 @@ public final class WinefoxBossSpells {
             case MAGIC_MISSILE -> SpellRegistry.MAGIC_MISSILE_SPELL.get();
             case COUNTERSPELL -> SpellRegistry.COUNTERSPELL_SPELL.get();
             case MAGIC_ARROW -> SpellRegistry.MAGIC_ARROW_SPELL.get();
-            case SUMMON_SWORDS -> SpellRegistry.SUMMON_SWORDS.get();
+            case SUMMON_SWORDS -> IronsPlatform.summonSwordsSpell();
             case CHAIN_LIGHTNING -> SpellRegistry.CHAIN_LIGHTNING_SPELL.get();
             case SUNBEAM -> SpellRegistry.SUNBEAM_SPELL.get();
             case LIGHTNING_LANCE -> SpellRegistry.LIGHTNING_LANCE_SPELL.get();
@@ -234,7 +196,7 @@ public final class WinefoxBossSpells {
             case MAGIC_SHOTGUN -> IronsSpellbooksCompatSpells.MAGIC_SHOTGUN.get();
             case VOID_PHASE -> IronsSpellbooksCompatSpells.VOID_PHASE.get();
             case ECHOING_STRIKES -> SpellRegistry.ECHOING_STRIKES_SPELL.get();
-            case SHADOW_SLASH -> SpellRegistry.SHADOW_SLASH.get();
+            case SHADOW_SLASH -> IronsPlatform.shadowSlashSpell();
             case MODIFIED_TELEPORT -> IronsSpellbooksCompatSpells.MODIFIED_TELEPORT.get();
             case STAR_SHADOW_STRIKE -> IronsSpellbooksCompatSpells.STAR_SHADOW_STRIKE.get();
             case SHOCKWAVE -> SpellRegistry.SHOCKWAVE_SPELL.get();

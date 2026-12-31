@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
-import io.redspace.ironsspellbooks.api.entity.IMagicEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
@@ -80,7 +80,7 @@ public class HolyConstructEntity extends AbstractSpellCastingMob implements Enem
                 .add(Attributes.FOLLOW_RANGE, 24.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.23)
                 .add(AttributeRegistry.MAX_MANA, 10000.0)
-                .add(AttributeRegistry.COOLDOWN_REDUCTION, 1.9)
+                .add(IronsPlatform.cooldownReductionAttribute(), 1.9)
                 .add(AttributeRegistry.HOLY_SPELL_POWER, 1.2);
     }
 
@@ -126,8 +126,11 @@ public class HolyConstructEntity extends AbstractSpellCastingMob implements Enem
     }
 
     private static class ChargeDefenseGoal extends GustDefenseGoal {
-        public ChargeDefenseGoal(IMagicEntity spellCastingMob) {
+        private final AbstractSpellCastingMob caster;
+
+        public ChargeDefenseGoal(AbstractSpellCastingMob spellCastingMob) {
             super(spellCastingMob);
+            this.caster = spellCastingMob;
         }
 
         @Override
@@ -135,7 +138,7 @@ public class HolyConstructEntity extends AbstractSpellCastingMob implements Enem
             this.attackCooldown = 40 + this.mob.getRandom().nextInt(30);
             AbstractSpell spell = SpellRegistry.CHARGE_SPELL.get();
             int spellLevel = Math.max(1, (int) (spell.getMaxLevel() * 0.5f));
-            this.spellCastingMob.initiateCastSpell(spell, spellLevel);
+            IronsPlatform.initiateMobCast(this.caster, spell, spellLevel);
         }
     }
 }

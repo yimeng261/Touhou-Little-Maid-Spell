@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.item;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.client.model.item.StarEquipmentGeoModel;
 import com.github.yimeng261.maidspell.client.renderer.item.StarEquipmentRenderProviders;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.item.armor.ExtendedArmorItem;
 import io.redspace.ironsspellbooks.item.weapons.AttributeContainer;
@@ -54,7 +55,7 @@ public class StarWitchHatItem extends ExtendedArmorItem {
                 new Item.Properties().durability(DURABILITY).rarity(Rarity.EPIC),
                 new AttributeContainer(AttributeRegistry.MAX_MANA, 200.0D, AttributeModifier.Operation.ADD_VALUE),
                 new AttributeContainer(AttributeRegistry.SPELL_POWER, 0.15D, AttributeModifier.Operation.ADD_MULTIPLIED_BASE),
-                new AttributeContainer(AttributeRegistry.COOLDOWN_REDUCTION, 0.10D, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+                new AttributeContainer(IronsPlatform.cooldownReductionAttribute(), 0.10D, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
     }
 
     /** GeckoLib 负责实际贴图，这里只是避免原版去找不存在的护甲层贴图。 */

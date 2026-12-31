@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SevenStarGuidanceSpell;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SpellbreakingEchoSpell;
@@ -54,7 +55,7 @@ public final class WinefoxSpellController {
         if (started) {
             this.activeAction = null;
             this.activeTarget = target;
-            this.onCastStarted(dialogueAction(spell.getSpellResource()));
+            this.onCastStarted(dialogueAction(IronsPlatform.spellId(spell)));
         }
         return started;
     }

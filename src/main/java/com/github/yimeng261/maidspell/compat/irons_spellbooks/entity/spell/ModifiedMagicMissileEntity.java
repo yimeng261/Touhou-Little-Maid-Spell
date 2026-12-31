@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.MagicShotgunSpell;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
@@ -8,12 +9,9 @@ import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.api.util.Utils;
 import io.redspace.ironsspellbooks.capabilities.magic.MagicManager;
 import io.redspace.ironsspellbooks.damage.DamageSources;
-import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import io.redspace.ironsspellbooks.util.ParticleHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.Holder;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,9 +21,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Optional;
-
-public class ModifiedMagicMissileEntity extends AbstractMagicProjectile {
+public class ModifiedMagicMissileEntity extends BaseMagicProjectile {
     private static final String DAMAGE_SPELL_TAG = "DamageSpell";
 
     private ResourceLocation damageSpellId;
@@ -38,7 +34,7 @@ public class ModifiedMagicMissileEntity extends AbstractMagicProjectile {
     public ModifiedMagicMissileEntity(Level level, LivingEntity owner, AbstractSpell damageSpell) {
         this(IronsSpellbooksCompatEntities.MODIFIED_MAGIC_MISSILE.get(), level);
         setOwner(owner);
-        this.damageSpellId = damageSpell.getSpellResource();
+        this.damageSpellId = IronsPlatform.spellId(damageSpell);
     }
 
     @Override
@@ -50,11 +46,6 @@ public class ModifiedMagicMissileEntity extends AbstractMagicProjectile {
     @Override
     public float getSpeed() {
         return 2.5F;
-    }
-
-    @Override
-    public Optional<Holder<SoundEvent>> getImpactSound() {
-        return Optional.empty();
     }
 
     @Override
@@ -74,8 +65,8 @@ public class ModifiedMagicMissileEntity extends AbstractMagicProjectile {
         AbstractSpell damageSpell = damageSpellId == null
                 ? SpellRegistry.MAGIC_MISSILE_SPELL.get()
                 : SpellRegistry.getSpell(damageSpellId);
-        var damageSource = damageSpell.getDamageSource(this, getOwner());
-        if (MagicShotgunSpell.SPELL_ID.equals(damageSpell.getSpellResource())) {
+        var damageSource = IronsPlatform.damageSource(damageSpell, level(), this, getOwner());
+        if (MagicShotgunSpell.SPELL_ID.equals(IronsPlatform.spellId(damageSpell))) {
             damageSource.setIFrames(0);
         }
         DamageSources.applyDamage(hitResult.getEntity(), getDamage(), damageSource);

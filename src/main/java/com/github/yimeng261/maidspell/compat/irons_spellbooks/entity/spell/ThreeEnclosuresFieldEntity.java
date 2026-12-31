@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.ThreeEnclosuresSpell;
@@ -167,7 +168,7 @@ public class ThreeEnclosuresFieldEntity extends Entity {
                 ThreeEnclosuresSpell spell = (ThreeEnclosuresSpell)
                         IronsSpellbooksCompatSpells.THREE_ENCLOSURES.get();
                 float damage = spell.getWallDamage(spellLevel, caster);
-                target.hurt(spell.getDamageSource(this, caster), damage);
+                target.hurt(IronsPlatform.damageSource(spell, level(), this, caster), damage);
             }
             if (!soundCooldowns.containsKey(target.getUUID())) {
                 level().playSound(null, target.blockPosition(), SoundEvents.GLASS_BREAK,

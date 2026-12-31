@@ -2,17 +2,15 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import io.redspace.ironsspellbooks.api.entity.NoKnockbackProjectile;
 import io.redspace.ironsspellbooks.api.util.Utils;
 import io.redspace.ironsspellbooks.capabilities.magic.MagicManager;
 import io.redspace.ironsspellbooks.damage.DamageSources;
-import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import io.redspace.ironsspellbooks.util.ParticleHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -23,7 +21,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
@@ -37,7 +34,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.Optional;
 
-public class WinefoxSwordProjectileEntity extends AbstractMagicProjectile
+public class WinefoxSwordProjectileEntity extends BaseMagicProjectile
         implements GeoEntity, NoKnockbackProjectile {
     private static final EntityDataAccessor<Boolean> DATA_PLANTED =
             SynchedEntityData.defineId(WinefoxSwordProjectileEntity.class, EntityDataSerializers.BOOLEAN);
@@ -58,7 +55,7 @@ public class WinefoxSwordProjectileEntity extends AbstractMagicProjectile
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private int plantedTicks;
 
-    public WinefoxSwordProjectileEntity(EntityType<? extends Projectile> entityType, Level level) {
+    public WinefoxSwordProjectileEntity(EntityType<? extends WinefoxSwordProjectileEntity> entityType, Level level) {
         super(entityType, level);
         setNoGravity(false);
     }
@@ -201,7 +198,7 @@ public class WinefoxSwordProjectileEntity extends AbstractMagicProjectile
             setPos(landing.x, getLandingY(), landing.z);
             if (!level().isClientSide) {
                 impactParticles(getX(), getY(), getZ());
-                getImpactSound().ifPresent(this::doImpactSound);
+                playOwnImpactSound();
             }
             plantAt(landing);
             return;
@@ -243,8 +240,7 @@ public class WinefoxSwordProjectileEntity extends AbstractMagicProjectile
         }
 
         DamageSources.applyDamage(livingEntity, getDamage(),
-                IronsSpellbooksCompatSpells.SWORD_PRISON.get()
-                        .getDamageSource(this, getOwner())
+                IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SWORD_PRISON.get(), level(), this, getOwner())
                         .setIFrames(0));
         livingEntity.addEffect(new MobEffectInstance(
                 MobEffects.MOVEMENT_SLOWDOWN, 8, 1, false, true, true));
@@ -341,8 +337,8 @@ public class WinefoxSwordProjectileEntity extends AbstractMagicProjectile
     }
 
     @Override
-    public Optional<Holder<SoundEvent>> getImpactSound() {
-        return Optional.of(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.TRIDENT_HIT));
+    protected Optional<SoundEvent> impactSoundEvent() {
+        return Optional.of(SoundEvents.TRIDENT_HIT);
     }
 
     @Override

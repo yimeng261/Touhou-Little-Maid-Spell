@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.sound.MaidSpellSounds;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
@@ -87,8 +88,8 @@ public class GuardianWitchEntity extends NeutralWizard implements IMerchantWizar
                 .add(Attributes.MOVEMENT_SPEED, 0.23)
                 .add(AttributeRegistry.MAX_MANA, 10000.0)
                 // ISS 的百分比属性基准是 1.0，1.9 就是面板上的「+90% 冷却缩减」。
-                .add(AttributeRegistry.COOLDOWN_REDUCTION, 1.9)
-                .add(AttributeRegistry.CAST_TIME_REDUCTION, 1.5)
+                .add(IronsPlatform.cooldownReductionAttribute(), 1.9)
+                .add(IronsPlatform.castTimeReductionAttribute(), 1.5)
                 // 全学派 +10%：ISS 算法术强度是「通用系数 × 对应学派系数」，通用那一项抬 10% 等于每个学派都抬 10%。
                 .add(AttributeRegistry.SPELL_POWER, 1.1);
     }
@@ -124,7 +125,7 @@ public class GuardianWitchEntity extends NeutralWizard implements IMerchantWizar
         List<AbstractSpell> spells = new ArrayList<>(List.of(
                 SpellRegistry.MAGIC_MISSILE_SPELL.get(),
                 SpellRegistry.MAGIC_ARROW_SPELL.get(),
-                SpellRegistry.SUMMON_SWORDS.get(),
+                IronsPlatform.summonSwordsSpell(),
                 SpellRegistry.STARFALL_SPELL.get(),
                 SpellRegistry.RAY_OF_FROST_SPELL.get(),
                 SpellRegistry.DRAGON_BREATH_SPELL.get(),
@@ -135,7 +136,7 @@ public class GuardianWitchEntity extends NeutralWizard implements IMerchantWizar
                 IronsSpellbooksCompatSpells.MAGIC_SHOTGUN.get()));
         // 装不装 traveloptics 都得能跑：没注册的 id 换回来的是 NoneSpell，放进列表会白放一次手。
         AbstractSpell orbitalVoid = SpellRegistry.getSpell(ORBITAL_VOID);
-        if (orbitalVoid != SpellRegistry.none()) {
+        if (IronsPlatform.isValidSpell(orbitalVoid)) {
             spells.add(orbitalVoid);
         }
         return List.copyOf(spells);

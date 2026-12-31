@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.item;
 
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.github.yimeng261.maidspell.client.renderer.item.StarEquipmentRenderProviders;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import io.redspace.ironsspellbooks.api.item.weapons.ExtendedSwordItem;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.item.weapons.AttributeContainer;
@@ -54,9 +55,9 @@ public class StarShadowStaffItem extends StaffItem implements GeoItem {
     /** 攻击力 7 + 基础 1 = 8，攻击速度 -3 + 基础 4 = 1。 */
     private static final StaffTier TIER = new StaffTier(7.0F, -3.0F,
             new AttributeContainer(Attributes.ENTITY_INTERACTION_RANGE, 3.0D, AttributeModifier.Operation.ADD_VALUE),
-            new AttributeContainer(AttributeRegistry.CAST_TIME_REDUCTION, 0.10D,
+            new AttributeContainer(IronsPlatform.castTimeReductionAttribute(), 0.10D,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE),
-            new AttributeContainer(AttributeRegistry.COOLDOWN_REDUCTION, 0.10D,
+            new AttributeContainer(IronsPlatform.cooldownReductionAttribute(), 0.10D,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE),
             new AttributeContainer(AttributeRegistry.ENDER_SPELL_POWER, 0.20D,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE));

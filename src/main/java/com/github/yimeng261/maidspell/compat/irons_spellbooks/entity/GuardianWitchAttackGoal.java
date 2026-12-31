@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
-import io.redspace.ironsspellbooks.api.entity.IMagicEntity;
+import io.redspace.ironsspellbooks.entity.mobs.abstract_spell_casting_mob.AbstractSpellCastingMob;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.entity.mobs.goals.WizardAttackGoal;
 
@@ -19,7 +19,7 @@ public class GuardianWitchAttackGoal extends WizardAttackGoal {
     /** 这一梭子还欠几发。起手那一发不算在内。 */
     private int burstRemaining;
 
-    public GuardianWitchAttackGoal(IMagicEntity mob, double speedModifier, int attackIntervalMin, int attackIntervalMax,
+    public GuardianWitchAttackGoal(AbstractSpellCastingMob mob, double speedModifier, int attackIntervalMin, int attackIntervalMax,
                                    AbstractSpell burstSpell, int burstMin, int burstMax) {
         super(mob, speedModifier, attackIntervalMin, attackIntervalMax);
         this.burstSpell = burstSpell;

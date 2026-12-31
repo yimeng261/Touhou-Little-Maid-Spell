@@ -1,4 +1,4 @@
-package com.github.yimeng261.maidspell.debug;
+package com.github.yimeng261.maidspell.compat.irons_spellbooks;
 
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.MagicalWinefoxBossEntity;
 import com.mojang.brigadier.CommandDispatcher;

@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.SevenStarGuidanceSpell;
@@ -158,7 +159,7 @@ public class SevenStarGuidanceEntity extends Entity {
                 targetHitMask |= 1 << index;
             }
             DamageSources.applyDamage(target, starDamage,
-                    IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get().getDamageSource(this, caster));
+                    IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get(), level(), this, caster));
             applyStarEffect(index, level, caster, target, impactCenter);
         }
     }
@@ -185,7 +186,7 @@ public class SevenStarGuidanceEntity extends Entity {
             }
             case 4 -> caster.heal(Math.min(1.5F, caster.getMaxHealth() * 0.02F));
             case 5 -> DamageSources.applyDamage(target, starDamage * 0.25F,
-                    IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get().getDamageSource(this, caster));
+                    IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get(), level(), this, caster));
             case 6 -> target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0,
                     false, true, true));
             default -> {
@@ -209,7 +210,7 @@ public class SevenStarGuidanceEntity extends Entity {
                     MaidSpellSounds.WINEFOX_MAGIC_SHOOT.get(), SoundSource.HOSTILE, 1.25F, 0.82F);
             applyFinalEffects(level, caster, target);
             DamageSources.applyDamage(target, damage,
-                    IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get().getDamageSource(this, caster));
+                    IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get(), level(), this, caster));
         }
     }
 
@@ -226,7 +227,7 @@ public class SevenStarGuidanceEntity extends Entity {
         target.hurtMarked = true;
         caster.heal(Math.min(3.0F, caster.getMaxHealth() * 0.03F));
         DamageSources.applyDamage(target, starDamage * 0.7F,
-                IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get().getDamageSource(this, caster));
+                IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get(), level(), this, caster));
     }
 
     private void applyShatterDamage(ServerLevel level, LivingEntity caster) {
@@ -235,7 +236,7 @@ public class SevenStarGuidanceEntity extends Entity {
         int hits = hitCounts.getOrDefault(target.getUUID(), 0);
         float damage = SevenStarGuidanceSpell.shatterDamage(baseFinalDamage, hits);
         DamageSources.applyDamage(target, damage,
-                IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get().getDamageSource(this, caster));
+                IronsPlatform.damageSource(IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get(), level(), this, caster));
     }
 
     private Vec3 skyCenter() {

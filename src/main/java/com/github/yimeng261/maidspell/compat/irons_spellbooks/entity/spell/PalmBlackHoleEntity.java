@@ -3,6 +3,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.MagicalWinefoxBossEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.spell.PalmBlackHoleSpell;
@@ -86,7 +87,7 @@ public class PalmBlackHoleEntity extends Entity implements GeoEntity {
         int age = entityData.get(AGE) + 1;
         // 施法可能与坠击在同一服务端 tick 结束，只有更早终止才算被打断。
         if (age < PalmBlackHoleTimeline.IMPACT_TICK - 1 && (!caster.isCasting()
-                || !caster.getMagicData().getCastingSpellId().equals(PalmBlackHoleSpell.SPELL_ID.toString()))) {
+                || !IronsPlatform.activeSpellId(caster).equals(PalmBlackHoleSpell.SPELL_ID.toString()))) {
             discard();
             return;
         }
@@ -188,7 +189,7 @@ public class PalmBlackHoleEntity extends Entity implements GeoEntity {
             boolean damaged = hurtWithVoid(caster, target, halfDamage);
             if (IAuthoritativeHealth.combatAlive(target)) {
                 damaged |= hurtTimed(target, halfDamage,
-                        IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get().getDamageSource(this, caster));
+                        IronsPlatform.damageSource(IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get(), level(), this, caster));
             }
             if (damaged) {
                 server.sendParticles(ParticleTypes.REVERSE_PORTAL,
