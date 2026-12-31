@@ -83,6 +83,7 @@
     "iss.WinefoxArmorDurabilityMixin",
     "iss.WinefoxOffhandDurabilityMixin",
     "iss.accessor.BlackHoleTrackingAccessor",
+    "iss.accessor.MagicDataAccessor",
     "iss.accessor.PlayerRecastsAccessor",
     "legendary.SmallAnnihilationBombEntityMixin",
     "psi.PieceSelectorNearbyMixin",

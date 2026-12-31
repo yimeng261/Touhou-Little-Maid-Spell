@@ -31,13 +31,12 @@ import com.github.yimeng261.maidspell.api.IPersistentEncounterEntity;
 import com.github.yimeng261.maidspell.api.IMovementGuardedEntity;
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.IBossSyncedDataGuard;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.MobRecasts;
 import com.github.yimeng261.maidspell.utils.BossLifecycleAccess;
 import com.github.yimeng261.maidspell.utils.FriendlyDamageHealthGuard;
 import com.github.yimeng261.maidspell.utils.PersistentEntityLifecycleGuard;
-import io.redspace.ironsspellbooks.api.magic.MagicData;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.registries.MobEffectRegistry;
-import io.redspace.ironsspellbooks.capabilities.magic.PlayerRecasts;
 import io.redspace.ironsspellbooks.capabilities.magic.SummonManager;
 import io.redspace.ironsspellbooks.capabilities.magic.SyncedSpellData;
 import io.redspace.ironsspellbooks.entity.mobs.IMagicSummon;
@@ -504,8 +503,11 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
     private final MagicCastingAnimateState issCastingAnimateState =
         new MagicCastingAnimateState(IMagicCastingState.CastingPhase.NONE);
 
+    private final MobRecasts mobRecasts;
+
     public MagicalWinefoxBossEntity(EntityType<? extends MagicalWinefoxBossEntity> entityType, Level level) {
         super(entityType, level);
+        this.mobRecasts = level.isClientSide ? null : new MobRecasts(this, getMagicData());
         this.healthReady = true;
         this.healthState.setHealth(super.getHealth());
         this.authoritativeHealthReady = true;
@@ -2447,6 +2449,10 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
         super.initiateCastSpell(spell, spellLevel);
     }
 
+    void clearCopiedRecast(String id) {
+        mobRecasts.remove(id);
+    }
+
     public void recoverAfterSwordPrison(LivingEntity target) {
         if (this.level().isClientSide) return;
         this.swordPrisonCombo.start(this.tickCount);
@@ -3048,11 +3054,15 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
 
     @Override
     protected void customServerAiStep() {
+        mobRecasts.tick();
         boolean wasCasting = this.isCasting();
         boolean wasSwordCombo = this.swordPrisonCombo.isActive();
         String castingSpellId = this.getMagicData().getCastingSpellId();
         int castTicksRemaining = this.getMagicData().getCastDurationRemaining();
         super.customServerAiStep();
+        if (wasCasting && !this.isCasting() && castTicksRemaining <= 1) {
+            mobRecasts.released(castingSpellId);
+        }
         // AbstractSpellCastingMob performs the spell's onCast callback and
         // clears its MagicData in this method. A transition from one tick of
         // casting to idle therefore marks a real release, while a cancelled
@@ -4457,10 +4467,7 @@ public class MagicalWinefoxBossEntity extends AbstractSpellCastingMob
                 summon.discard();
             }
         }
-        MagicData magicData = this.getMagicData();
-        if (magicData != null && magicData.getPlayerRecasts().hasRecastsActive()) {
-            magicData.setPlayerRecasts(new PlayerRecasts());
-        }
+        if (mobRecasts != null) mobRecasts.clear();
     }
 
 
