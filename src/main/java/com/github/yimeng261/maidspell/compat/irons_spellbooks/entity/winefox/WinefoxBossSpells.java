@@ -9,6 +9,7 @@ import io.redspace.ironsspellbooks.api.magic.MagicData;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
+import io.redspace.ironsspellbooks.api.spells.CastType;
 import io.redspace.ironsspellbooks.capabilities.magic.TargetEntityCastData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -105,8 +106,17 @@ public final class WinefoxBossSpells {
             return false;
         }
         MagicData magicData = boss.getMagicData();
-        spell.onCast(boss.level(), level, boss, io.redspace.ironsspellbooks.api.spells.CastSource.MOB, magicData);
-        boss.castComplete();
+        try {
+            spell.onCast(boss.level(), level, boss, io.redspace.ironsspellbooks.api.spells.CastSource.MOB, magicData);
+            if (spell.getCastType() == CastType.CONTINUOUS) {
+                // 部分 3.x 持续法术（如烈焰风暴）只在服务端施法刻里生效，需要补推首个施法刻。
+                magicData.handleCastDuration();
+                spell.onServerCastTick(boss.level(), level, boss, magicData);
+            }
+        } finally {
+            boss.clearCopiedRecast(spell.getSpellId());
+            boss.castComplete();
+        }
         return true;
     }
 
