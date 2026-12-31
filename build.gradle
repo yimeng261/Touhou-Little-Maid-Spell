@@ -120,6 +120,7 @@ stagewright {
         neoforge {
             // 测试按串行设计（共享配置项、全局注册表与游戏规则）；经系统属性关闭并行
             systemProperties.put('junit.jupiter.execution.parallel.enabled', 'false')
+            systemProperties.put('maidspell.expectedIrons', providers.gradleProperty('runIrons4').isPresent() ? '4' : '3')
             // 场景各用一份运行目录、各占一个游戏进程，可同时跑；带客户端的场景仍逐个跑
             maxParallelScenes = 3
         }
@@ -295,6 +296,48 @@ sourceSets.iss4.java.srcDir(sharedIss4)
 neoForge.mods.named(mod_id) { sourceSet(sourceSets.iss4) }
 tasks.named('jar') { from(sourceSets.iss4.output) }
 tasks.named('sourcesJar') { from(sourceSets.iss4.allSource) }
+
+// 检查成品 JAR 中两代铁魔法适配层的类隔离，防止 4.x 误链 3.x 辅助类或主源集直接引用 4.x/Skillcasting。
+def verifyIronsIsolation = tasks.register('verifyIronsIsolation') {
+    group = 'verification'
+    description = '检查成品 JAR 中铁魔法 3.x 与 4.x 适配层的字节码隔离。'
+    inputs.file(tasks.named('jar', Jar).flatMap { it.archiveFile })
+    doLast {
+        def classes = [:]
+        new java.util.zip.ZipFile(inputs.files.singleFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.startsWith(rootPackage + '/') && entry.name.endsWith('.class')) {
+                    classes[entry.name - '.class'] = new String(zip.getInputStream(entry).bytes, 'ISO-8859-1')
+                }
+            }
+        }
+        def modern = { name -> name.startsWith(rootPackage + '/compat/iss4/') || name.startsWith(rootPackage + '/mixin/iss4/') }
+        def bridge = rootPackage + '/compat/irons_spellbooks/Iss4Access'
+        def legacy = classes.findAll { name, code ->
+            !modern(name) && !name.startsWith(bridge) && (
+                    name.startsWith(rootPackage + '/compat/irons_spellbooks/') ||
+                    name.startsWith(rootPackage + '/mixin/iss/') ||
+                    name == rootPackage + '/client/spell/CastingAnimateStateAccessor' ||
+                    code.contains('io/redspace/ironsspellbooks/api/') ||
+                    code.contains('io/redspace/ironsspellbooks/capabilities/magic/SyncedSpellData'))
+        }.keySet()
+        def errors = []
+        classes.each { name, code ->
+            if (modern(name)) {
+                if (code.contains('io/redspace/ironsspellbooks/api/')) errors << "$name 引用了 3.x API"
+                (code =~ /com\/github\/yimeng261\/maidspell\/[\w\/$]+/).each { ref ->
+                    if (legacy.contains(ref)) errors << "$name -> $ref"
+                }
+            } else if (code.contains('io/redspace/skillcasting/') || code.contains(rootPackage + '/compat/iss4/')
+                    || code.contains(rootPackage + '/mixin/iss4/')) {
+                errors << "$name 链接了 4.x 实现"
+            }
+            if (name.startsWith(bridge) && code.contains('io/redspace/ironsspellbooks/')) errors << "$name 链接了铁魔法类"
+        }
+        if (errors) throw new GradleException(errors.unique().join('\n'))
+    }
+}
+tasks.named('check') { dependsOn verifyIronsIsolation }
 
 dependencies {
     // hurt 头部插桩 coremod：发布时嵌套进主 jar；开发运行时放在类路径上，由 FML 按 jar 清单识别为 LIBRARY

@@ -1,5 +1,7 @@
 package com.github.yimeng261.maidspell.stagewright.scenes;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
+import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import com.github.yimeng261.maidspell.stagewright.support.LootReach;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.stagewright.support.Actors;
@@ -92,6 +94,16 @@ class MissingModMinimalTest {
     void ironsContentNotRegistered(Game game, Plot plot, TestReporter reporter) {
         Stage ctx = Stage.sky(game, plot, reporter);
         ctx.run(() -> ironsContentAbsent(ctx));
+    }
+
+    @DisplayName("不装铁魔法时，铁魔法施法提供者与 4.x 适配边界均未启用")
+    @Test
+    void ironsProviderAndAdapterAbsent(Game game, Plot plot, TestReporter reporter) {
+        Stage ctx = Stage.sky(game, plot, reporter);
+        ctx.run(() -> {
+            ctx.check(SpellBookManager.getProvider("irons_spellbooks")).as("铁魔法施法提供者").isNull();
+            ctx.check(Iss4Access.enabled()).as("铁魔法 4.x 适配边界").isFalse();
+        });
     }
 
     @DisplayName("不装铁魔法时，依赖它的结构与结构集都不注册")
