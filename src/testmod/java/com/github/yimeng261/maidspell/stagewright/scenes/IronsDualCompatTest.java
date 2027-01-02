@@ -468,7 +468,8 @@ class IronsDualCompatTest {
             }
             for (var name : List.of("starfall_modified", "magic_shotgun", "void_phase", "sword_prison",
                     "teleport_modified", "star_shadow_strike", "triple_star_arrow", "companion_black_hole",
-                    "spellbreaking_echo", "seven_star_guidance", "palm_black_hole")) {
+                    "spellbreaking_echo", "seven_star_guidance", "palm_black_hole",
+                    "astral_foresight", "stellar_mirage")) {
                 var id = ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, name);
                 ctx.check(IronsDualTestBridge.registered(id)).as("已注册自定义法术 " + id).isTrue();
             }

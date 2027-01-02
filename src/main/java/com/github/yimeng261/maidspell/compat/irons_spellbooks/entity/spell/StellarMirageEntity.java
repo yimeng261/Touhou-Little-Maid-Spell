@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox.MagicalWinefoxBossEntity;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
@@ -237,7 +238,8 @@ public class StellarMirageEntity extends Entity {
         level.sendParticles(ParticleTypes.REVERSE_PORTAL, slashPos.x, slashPos.y, slashPos.z,
                 18, 0.8D, 0.35D, 0.8D, 0.06D);
 
-        DamageSource fallbackSource = IronsSpellbooksCompatSpells.STELLAR_MIRAGE.get().getDamageSource(this, caster);
+        DamageSource fallbackSource = IronsPlatform.damageSource(
+                IronsSpellbooksCompatSpells.STELLAR_MIRAGE.get(), level, this, caster);
         float slashYaw = (float) (Mth.atan2(forward.z, forward.x) * Mth.RAD_TO_DEG) - 90.0F;
         double range = StellarMirageTimeline.STRIKE_RANGE;
         AABB search = AABB.ofSize(slashPos, range * 1.4D, 3.5D, range * 1.4D);

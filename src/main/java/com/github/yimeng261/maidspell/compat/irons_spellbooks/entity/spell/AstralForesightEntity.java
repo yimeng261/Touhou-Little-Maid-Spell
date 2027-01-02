@@ -2,6 +2,7 @@ package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.spell;
 
 import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEntities;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
 import com.github.yimeng261.maidspell.sound.MaidSpellSounds;
@@ -152,8 +153,8 @@ public class AstralForesightEntity extends Entity {
             spawnBurstParticles(level, origin, (float) AstralForesightTimeline.STILL_PENALTY_RADIUS);
         }
 
-        DamageSource enderSource = IronsSpellbooksCompatSpells.ASTRAL_FORESIGHT.get()
-                .getDamageSource(this, caster);
+        DamageSource enderSource = IronsPlatform.damageSource(
+                IronsSpellbooksCompatSpells.ASTRAL_FORESIGHT.get(), level, this, caster);
         Set<UUID> hitPredicted = new HashSet<>();
 
         AABB predictedBox = new AABB(predicted, predicted).inflate(radius + 0.5D, verticalReach, radius + 0.5D);
