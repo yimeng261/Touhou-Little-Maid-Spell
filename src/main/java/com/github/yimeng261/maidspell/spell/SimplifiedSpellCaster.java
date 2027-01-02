@@ -1,6 +1,8 @@
 package com.github.yimeng261.maidspell.spell;
 
+import com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.Config;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
@@ -54,7 +56,7 @@ public class SimplifiedSpellCaster {
      */
     public boolean hasValidTarget() {
         LivingEntity target = maid.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).orElse(null);
-        boolean valid = target != null && target.isAlive() && !target.isDeadOrDying() && !target.isRemoved();
+        boolean valid = IAuthoritativeHealth.validCombatTarget(target);
         if (!valid && target != null) {
             // 目标已死亡/被移除时清理 ATTACK_TARGET 与 WALK_TARGET，避免女仆继续追击或攻击残影。
             maid.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
@@ -126,8 +128,14 @@ public class SimplifiedSpellCaster {
             spellBookManager.castSpell(maid);
         }
 
+        ItemStack mainHand = maid.getMainHandItem();
+        // 持枪时射击交给枪械行为，不用枪托近战。
+        if (GunCommonUtil.isGun(mainHand)) {
+            return;
+        }
+
         // 拔刀剑持续 SA 期间不打原版 melee，避免覆盖 combo 节奏。
-        if (hasSlashArt(maid.getMainHandItem())) {
+        if (hasSlashArt(mainHand)) {
             return;
         }
 

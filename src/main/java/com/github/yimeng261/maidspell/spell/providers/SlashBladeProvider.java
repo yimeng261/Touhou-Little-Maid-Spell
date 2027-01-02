@@ -61,8 +61,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
     private static final double SLASH_ART_RELEASE_RELOCK_EXTRA_RANGE = 2.0D;
     private static final float TARGET_HEALTH_INCREASE_LOG_THRESHOLD = 0.01F;
     private static final int RANDOM_JUMP_CHANCE = 15;
-    private static final int COOLDOWN_FLOOR_THRESHOLD = -40;
+    /** 拔刀剑 SA 结束后的冷却 tick 数。 */
     private static final int DEFAULT_COOLDOWN_TICKS = 100;
+    /** 拔刀剑 SA 的统一冷却键，走 IMaidSpellData 以享受冷却缩减饰品与倍率。 */
+    private static final String SLASH_ART_COOLDOWN_KEY = "slashblade:slash_art";
 
     private enum SlashBladeAction {
         NORMAL_COMBO,
@@ -72,10 +74,17 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
     }
 
     public SlashBladeProvider() {
-        super(MaidSlashBladeData::getOrCreate, ResourceLocation.class);
+        super(MaidSlashBladeData::getOrCreate, MaidSlashBladeData::get,
+                MaidSlashBladeData::remove, MaidSlashBladeData::clearAll, ResourceLocation.class);
     }
 
     // ==================== ISpellBookProvider API ====================
+
+    /** 拔刀剑与普攻并行，不占施法槽 */
+    @Override
+    public boolean occupiesCastingSlot() {
+        return false;
+    }
 
     @Override
     protected List<ResourceLocation> collectSpellFromSingleSpellBook(ItemStack spellBook, EntityMaid maid) {
@@ -99,7 +108,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void setTarget(EntityMaid maid, LivingEntity target) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
         logTargetHealthChange(maid, data, target, "setTarget");
         LivingEntity previousTarget = data.getTarget();
         if (previousTarget == null || target == null || previousTarget.getId() != target.getId()) {
@@ -119,6 +131,12 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
     public void initiateCasting(EntityMaid maid) {
         ItemStack itemStack = maid.getMainHandItem();
         MaidSlashBladeData data = getData(maid);
+        if (!isSpellBook(itemStack)) {
+            if (data.isCasting()) {
+                stopCasting(maid);
+            }
+            return;
+        }
         LivingEntity target = data.getTarget();
         boolean hasSlashArt = hasSlashArt(itemStack);
 
@@ -157,7 +175,10 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
         processPendingDirectSkillHit(maid, data);
         LivingEntity target = data.getTarget();
 
@@ -172,6 +193,7 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
         if (!isSpellBook(slashBlade)) {
             if (data.isCasting()) {
                 LOGGER.warn("[MaidSpell][SlashBlade] continuous aborted: maid={} mainHand is not slashblade: {}", maid.getId(), slashBlade.getItem());
+                stopCasting(maid);
             }
             return;
         }
@@ -202,7 +224,11 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
 
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidSlashBladeData data = getData(maid);
+        MaidSlashBladeData data = getExistingData(maid);
+        if (data == null) {
+            return;
+        }
+        boolean wasSlashArt = data.isCasting() && !data.isNormalComboCasting();
 
         if (maid.isUsingItem()) {
             maid.releaseUsingItem();
@@ -217,8 +243,8 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
         }
 
         data.resetCastingState();
-        if (data.getCooldown() < COOLDOWN_FLOOR_THRESHOLD) {
-            data.setCooldown(DEFAULT_COOLDOWN_TICKS);
+        if (wasSlashArt) {
+            data.setSpellCooldown(SLASH_ART_COOLDOWN_KEY, DEFAULT_COOLDOWN_TICKS, maid);
         }
     }
 
@@ -242,7 +268,7 @@ public class SlashBladeProvider extends ISpellBookProvider<MaidSlashBladeData, R
     }
 
     private boolean shouldUseSlashArt(EntityMaid maid, MaidSlashBladeData data, boolean hasSlashArt) {
-        return hasSlashArt && !data.isOnCooldown() && data.getAttackSequence() > 0
+        return hasSlashArt && !data.isSpellOnCooldown(SLASH_ART_COOLDOWN_KEY) && data.getAttackSequence() > 0
                 && data.getAttackSequence() % SLASH_ART_INTERVAL_TICKS == 0;
     }
 

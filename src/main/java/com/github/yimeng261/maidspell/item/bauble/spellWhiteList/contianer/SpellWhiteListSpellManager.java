@@ -1,15 +1,15 @@
 package com.github.yimeng261.maidspell.item.bauble.spellWhiteList.contianer;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksDataBridge;
 import com.github.yimeng261.maidspell.item.MaidSpellDataComponents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import io.redspace.ironsspellbooks.api.spells.ISpellContainer;
-import io.redspace.ironsspellbooks.api.spells.SpellSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
@@ -109,26 +109,27 @@ public class SpellWhiteListSpellManager {
     }
 
     /**
+     * 安全检查物品是否为 Iron's Spellbooks 法术容器（软依赖隔离）。
+     */
+    public static boolean isSpellContainer(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !ModList.get().isLoaded("irons_spellbooks")) {
+            return false;
+        }
+        return IronsSpellbooksDataBridge.isContainer(stack);
+    }
+
+    /**
      * 从ItemStackHandler中的卷轴提取法术ID
      */
     private static List<String> extractSpellIdsFromScrolls(ItemStackHandler scrollHandler) {
         List<String> spellIds = new ArrayList<>();
-
+        if (!ModList.get().isLoaded("irons_spellbooks")) {
+            return spellIds;
+        }
         for (int i = 0; i < scrollHandler.getSlots(); i++) {
             ItemStack stack = scrollHandler.getStackInSlot(i);
-            if (!stack.isEmpty() && ISpellContainer.isSpellContainer(stack)) {
-                ISpellContainer container = ISpellContainer.get(stack);
-                if (!container.isEmpty()) {
-                    SpellSlot[] scrollSpells = container.getAllSpells();
-                    for (SpellSlot spellSlot : scrollSpells) {
-                        if (spellSlot != null && spellSlot.getSpell() != null) {
-                            spellIds.add(spellSlot.getSpell().getSpellId());
-                        }
-                    }
-                }
-            }
+            IronsSpellbooksDataBridge.collectSpellIds(stack, spellIds);
         }
-
         return spellIds;
     }
 

@@ -1,0 +1,37 @@
+plugins {
+    id 'java-gradle-plugin'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.ow2.asm:asm:9.8'
+    implementation 'org.ow2.asm:asm-commons:9.8'
+
+    testImplementation platform('org.junit:junit-bom:5.11.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+gradlePlugin {
+    plugins {
+        register('ironsDualCompat') {
+            id = 'maidspell.irons-dual-compat'
+            implementationClass = 'com.github.yimeng261.maidspell.gradle.irons.IronsDualCompatPlugin'
+        }
+    }
+}

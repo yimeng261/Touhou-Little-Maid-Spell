@@ -40,7 +40,8 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
      * 构造函数，绑定 MaidArsNouveauSpellData 数据类型和 Spell 法术类型
      */
     public ArsNouveauProvider() {
-        super(MaidArsNouveauSpellData::getOrCreate, Spell.class);
+        super(MaidArsNouveauSpellData::getOrCreate, MaidArsNouveauSpellData::get,
+                MaidArsNouveauSpellData::remove, MaidArsNouveauSpellData::clearAll, Spell.class);
     }
 
     // === 核心方法（接受EntityMaid参数） ===
@@ -109,8 +110,7 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
 
         data.setCasting(true);
         data.setCastingTicks(0);
-        data.setCurrentSpell(spell, selection.spellBook(), selection.slot());
-        data.setSpellCooldown(selection.cooldownKey(), spell.getCost() / 2, maid);
+        data.setCurrentSpell(spell, selection.spellBook(), selection.slot(), selection.cooldownKey());
 
         LOGGER.debug("[MaidSpell/Ars] Selected spell maid={} spell={} book={} slot={} cost={} cooldownKey={} target={}",
                 maid.getUUID(), describeSpell(spell), describeItem(selection.spellBook()), selection.slot(), spell.getCost(), selection.cooldownKey(), describeEntity(target));
@@ -123,7 +123,7 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidArsNouveauSpellData data = getData(maid);
+        MaidArsNouveauSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting() || data.getCurrentSpell() == null) {
             if (data != null && LOGGER.isTraceEnabled()) {
                 LOGGER.trace("[MaidSpell/Ars] Skip continuous cast maid={} casting={} spell={}", maid.getUUID(), data.isCasting(), describeSpell(data.getCurrentSpell()));
@@ -152,7 +152,7 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidArsNouveauSpellData data = getData(maid);
+        MaidArsNouveauSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }
@@ -339,14 +339,23 @@ public class ArsNouveauProvider extends ISpellBookProvider<MaidArsNouveauSpellDa
             }
 
             if (castSuccess) {
+                Spell castSpell = data.getCurrentSpell();
+                String cooldownKey = data.getCurrentCooldownKey();
+                if (castSpell != null && cooldownKey != null && !cooldownKey.isEmpty()) {
+                    data.setSpellCooldown(cooldownKey, Math.max(1, castSpell.getCost() / 2), maid);
+                }
                 LOGGER.debug("[MaidSpell/Ars] Spell cast succeeded maid={} spell={} book={} slot={}",
-                        maid.getUUID(), describeSpell(data.getCurrentSpell()), describeItem(spellBook), data.getCurrentSpellSlot());
+                        maid.getUUID(), describeSpell(castSpell), describeItem(spellBook), data.getCurrentSpellSlot());
                 SpringBloomReturnBauble.onSpellCast(
                         maid,
                         "ars_nouveau",
-                        data.getCurrentSpell() != null ? data.getCurrentSpell().name() : null,
+                        castSpell != null ? castSpell.name() : null,
                         target
                 );
+                // SpellResolver 不播施法音效（玩家施法时由 AbstractCaster 播放），这里补上
+                if (castSpell != null && castSpell.sound() != null && castSpell.sound().getSound() != null) {
+                    castSpell.sound().playSound(maid.level(), maid.getX(), maid.getY(), maid.getZ());
+                }
             } else {
                 LOGGER.warn("[MaidSpell/Ars] SpellResolver returned false maid={} spell={} book={} slot={} target={}",
                         maid.getUUID(), describeSpell(data.getCurrentSpell()), describeItem(spellBook), data.getCurrentSpellSlot(), describeEntity(target));

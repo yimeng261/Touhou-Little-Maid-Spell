@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.debug;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.dimension.RetreatDimensionData;
 import com.github.yimeng261.maidspell.dimension.RetreatManager;
@@ -28,6 +29,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.WinefoxLifecycleCommand;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
@@ -62,7 +64,10 @@ public class MaidSpellCommand {
 
         // 女仆施法命令
         // /maidspell iron_cast <targets> <spell_id> [level]
-        if (IronsSpellbooksCompat.isLoaded()) {
+        if (Iss4Access.enabled()) {
+            Iss4Access.get().commands(dispatcher, root);
+        } else if (IronsSpellbooksCompat.isLoaded()) {
+            WinefoxLifecycleCommand.register(dispatcher);
             root.then(Commands.literal("iron_cast")
                     .then(Commands.argument("targets", EntityArgument.entities())
                             .then(Commands.argument("spell", ResourceLocationArgument.id())
@@ -112,7 +117,7 @@ public class MaidSpellCommand {
         }
 
         data.removeDimension(player.getUUID());
-        RetreatManager.updateCache(player.getUUID(), null);
+        RetreatManager.clearPlayerCache(player.getUUID());
         RetreatManager.removeCachedPlayerRetreat(player.getUUID());
 
         context.getSource().sendSuccess(() -> Component.translatable(
@@ -168,6 +173,7 @@ public class MaidSpellCommand {
 
             int successCount = 0;
             int failCount = 0;
+            int noDataCount = 0;
 
             for (Entity entity : targets) {
                 if (!(entity instanceof EntityMaid maid)) {
@@ -175,8 +181,15 @@ public class MaidSpellCommand {
                     continue;
                 }
 
+                // 只能由法术书建档：在这里建档会让女仆之后拿到法术书时跳过同步数据绑定
+                MaidIronsSpellData data = MaidIronsSpellData.get(maid.getUUID());
+                if (data == null) {
+                    noDataCount++;
+                    continue;
+                }
+
                 try {
-                    castSpellOnMaid(maid, spell, level);
+                    castSpellOnMaid(maid, data, spell, level);
                     successCount++;
                     LOGGER.debug("女仆 {} 施放了法术 {} (等级 {})", maid.getUUID(), spellId, level);
                 } catch (Exception e) {
@@ -198,15 +211,19 @@ public class MaidSpellCommand {
                 ));
             }
 
+            if (noDataCount > 0) {
+                context.getSource().sendFailure(Component.literal(
+                        String.format("%d 个女仆还没有铁魔法法术数据，请先让她装备铁魔法法术书", noDataCount)
+                ));
+            }
+
             return successCount;
         }
 
         /**
          * 让女仆施放指定法术
          */
-        private static void castSpellOnMaid(EntityMaid maid, AbstractSpell spell, int level) {
-            MaidIronsSpellData data = MaidIronsSpellData.getOrCreate(maid);
-
+        private static void castSpellOnMaid(EntityMaid maid, MaidIronsSpellData data, AbstractSpell spell, int level) {
             LivingEntity target = maid.getTarget();
             if (target != null) {
                 data.setTarget(target);

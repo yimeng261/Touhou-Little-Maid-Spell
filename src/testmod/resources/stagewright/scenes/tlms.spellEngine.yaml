@@ -1,0 +1,5 @@
+# 专用服，Spell Engine 适配器的场景：装齐 Spell Engine、Wizards 与 Paladins & Priests。
+# CooParticlesAPI 2.5.5.3 在专用服通用初始化时会加载客户端类而崩溃，不装它与依赖它的 UsefulMagic
+topology: dedicatedServer
+mods:
+  exclude: [usefulmagic, cooparticlesapi]

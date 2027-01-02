@@ -1,6 +1,7 @@
 package com.github.yimeng261.maidspell.spell.providers;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.item.bauble.springBloomReturn.SpringBloomReturnBauble;
 import com.github.yimeng261.maidspell.spell.data.MaidPsiSpellData;
@@ -9,20 +10,25 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.behavior.BehaviorUtils;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
-import vazkii.psi.api.PsiAPI;
+import vazkii.psi.api.capability.PsiCapabilities;
 import vazkii.psi.api.cad.ICAD;
 import vazkii.psi.api.cad.ISocketable;
 import vazkii.psi.api.spell.EnumSpellStat;
 import vazkii.psi.api.spell.ISpellAcceptor;
 import vazkii.psi.api.spell.Spell;
 import vazkii.psi.api.spell.SpellContext;
+import vazkii.psi.common.core.handler.PlayerData;
 import vazkii.psi.common.core.handler.PlayerDataHandler;
+import vazkii.psi.common.entity.EntitySpellCircle;
+import vazkii.psi.common.entity.EntitySpellProjectile;
 import vazkii.psi.common.item.ItemCAD;
 
 import java.nio.charset.StandardCharsets;
@@ -41,7 +47,37 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
     public static final String FAKE_PLAYER_UUID_NAMESPACE = "touhou_little_maid_spell:psi_caster:";
     private static final int FAKE_PLAYER_CAD_SLOT = 0;
     private static final int LOOPCAST_TICKS = 60;
+    private static final String MAID_PSI_ENTITY_TAG = "MaidSpellPsiEntity";
     private static final Map<UUID, CopiedCadContext> ACTIVE_LOOPCAST_CONTEXTS = new ConcurrentHashMap<>();
+    private static final ThreadLocal<Integer> CASTING_DEPTH = new ThreadLocal<>();
+
+    public static boolean isCastingMaidPsiSpell() {
+        Integer depth = CASTING_DEPTH.get();
+        return depth != null && depth > 0;
+    }
+
+    public static boolean isMaidPsiSpellEntity(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        if (entity.getPersistentData().getBoolean(MAID_PSI_ENTITY_TAG)) {
+            return true;
+        }
+        if (entity instanceof EntitySpellProjectile projectile) {
+            if (projectile.getOwner() instanceof Player owner && getMaidUuidFromCaster(owner) != null) {
+                return true;
+            }
+            if (projectile.context != null && projectile.context.caster != null
+                    && getMaidUuidFromCaster(projectile.context.caster) != null) {
+                return true;
+            }
+        } else if (entity instanceof EntitySpellCircle circle) {
+            if (circle.getCaster() instanceof Player owner && getMaidUuidFromCaster(owner) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
 
 
     public static UUID getMaidUuidFromCaster(Player caster) {
@@ -66,7 +102,22 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      * 构造函数，绑定 MaidPsiSpellData 数据类型和 Spell 法术类型
      */
     public PsiProvider() {
-        super(MaidPsiSpellData::getOrCreate, Spell.class);
+        super(MaidPsiSpellData::getOrCreate, MaidPsiSpellData::get,
+                MaidPsiSpellData::remove, MaidPsiSpellData::clearAll, Spell.class);
+    }
+
+    @Override
+    protected void releaseProviderRuntimeReferences(EntityMaid maid, MaidPsiSpellData data) {
+        clearLoopcastContext(maid.getUUID(), "maid_release");
+    }
+
+    @Override
+    public void clearAllData() {
+        try {
+            clearAllLoopcastContexts();
+        } finally {
+            super.clearAllData();
+        }
     }
 
     /**
@@ -83,7 +134,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
         }
 
         // 获取CAD的可插拔组件
-        ISocketable sockets = spellBook.getCapability(PsiAPI.SOCKETABLE_CAPABILITY);
+        ISocketable sockets = PsiCapabilities.socketable(spellBook);
         if (sockets == null) {
             return spells;
         }
@@ -128,58 +179,57 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
             return;
         }
 
-        ItemStack cad = data.getSpellBook();
-        if (!isSpellBook(cad)) {
+        List<CadBulletCandidate> candidates = collectAvailableBullets(maid, data);
+        if (candidates.isEmpty()) {
             return;
         }
 
-        // 获取CAD的可插拔组件
-        ISocketable sockets = cad.getCapability(PsiAPI.SOCKETABLE_CAPABILITY);
-        if (sockets == null) {
-            LOGGER.warn("{} abort stage=socket maid={} reason=no_socket_cap cad={}", PSI_LOG_PREFIX, maid.getUUID(), describeStack(cad));
-            return;
+        LivingEntity target = data.getTarget();
+        if (IAuthoritativeHealth.combatAlive(target)) {
+            BehaviorUtils.lookAtEntity(maid, target);
+            updatePreciseOrientation(maid, target);
         }
 
-        // 从弹夹中随机选择一个有效的法术弹
-        ItemStack bullet = getRandomBulletFromMagazine(sockets, maid);
-        if (bullet.isEmpty() || !ISpellAcceptor.hasSpell(bullet)) {
-            return;
-        }
+        CadBulletCandidate selected = candidates.get(maid.getRandom().nextInt(candidates.size()));
+        attemptCastSpell(maid, selected.cad(), selected.bullet());
+    }
 
-        // 尝试施放法术
-        attemptCastSpell(maid, cad, bullet);
+    private record CadBulletCandidate(ItemStack cad, ItemStack bullet) {
     }
 
     /**
-     * 从CAD的弹夹中随机选择一个有效的法术弹
+     * 遍历女仆持有的全部 CAD，收集有效且不在冷却中的法术弹
      */
-    private ItemStack getRandomBulletFromMagazine(ISocketable sockets, EntityMaid maid) {
-        if (sockets == null) {
-            return ItemStack.EMPTY;
-        }
-
-        List<ItemStack> validBullets = new ArrayList<>();
-
-        // 遍历所有弹夹槽位，收集有效的法术弹
-        // 从0开始遍历到最后一个槽位
-        for (int i = 0; i <= sockets.getLastSlot(); i++) {
-            if (sockets.isSocketSlotAvailable(i)) {
+    private List<CadBulletCandidate> collectAvailableBullets(EntityMaid maid, MaidPsiSpellData data) {
+        List<CadBulletCandidate> candidates = new ArrayList<>();
+        for (ItemStack cad : data.getSpellBooks()) {
+            if (!isSpellBook(cad)) {
+                continue;
+            }
+            ISocketable sockets = PsiCapabilities.socketable(cad);
+            if (sockets == null) {
+                LOGGER.debug("{} skip cad without socket cap maid={} cad={}", PSI_LOG_PREFIX, maid.getUUID(), describeStack(cad));
+                continue;
+            }
+            for (int i = 0; i <= sockets.getLastSlot(); i++) {
+                if (!sockets.isSocketSlotAvailable(i)) {
+                    continue;
+                }
                 ItemStack bullet = sockets.getBulletInSocket(i);
-                boolean hasSpell = !bullet.isEmpty() && ISpellAcceptor.hasSpell(bullet);
-                if (hasSpell) {
-                    validBullets.add(bullet);
+                if (bullet.isEmpty() || !ISpellAcceptor.hasSpell(bullet)) {
+                    continue;
+                }
+                try {
+                    Spell spell = ISpellAcceptor.acceptor(bullet).getSpell();
+                    if (spell != null && !data.isSpellOnCooldown(getSpellId(spell))) {
+                        candidates.add(new CadBulletCandidate(cad, bullet));
+                    }
+                } catch (Exception ignored) {
+                    // 跳过损坏的法术弹，继续检查其余槽位
                 }
             }
         }
-
-        // 如果没有有效的法术弹，返回空物品栈
-        if (validBullets.isEmpty()) {
-            return ItemStack.EMPTY;
-        }
-
-        // 随机选择一个法术弹
-        int randomIndex = maid.getRandom().nextInt(validBullets.size());
-        return validBullets.get(randomIndex);
+        return candidates;
     }
 
     /**
@@ -239,8 +289,26 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
             int cost = ItemCAD.getRealCost(cad, bullet, context.cspell.metadata.getStat(EnumSpellStat.COST));
             int cooldownTicks = calculateCooldownFromCost(cost);
 
-            // Use the bullet acceptor so projectile/circle/mine bullets keep their native Psi behavior.
-            ArrayList<Entity> spellEntities = spellContainer.castSpell(context);
+            // 经由弹体接收器施法，让投射、法阵、地雷等弹体保持 Psi 原生行为。
+            ArrayList<Entity> spellEntities;
+            Integer previousDepth = CASTING_DEPTH.get();
+            CASTING_DEPTH.set(previousDepth == null ? 1 : previousDepth + 1);
+            try {
+                spellEntities = spellContainer.castSpell(context);
+            } finally {
+                if (previousDepth == null || previousDepth <= 0) {
+                    CASTING_DEPTH.remove();
+                } else {
+                    CASTING_DEPTH.set(previousDepth);
+                }
+            }
+            if (spellEntities != null) {
+                for (Entity spawned : spellEntities) {
+                    if (spawned != null) {
+                        spawned.getPersistentData().putBoolean(MAID_PSI_ENTITY_TAG, true);
+                    }
+                }
+            }
 
             boolean success = isSpellCastSuccessful(spellContainer, spellEntities, context);
             if (!success) {
@@ -275,7 +343,10 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      * 消耗越高，冷却时间越长
      */
     private int calculateCooldownFromCost(int cost) {
-        return (cost / 300) * 20;
+        if (cost <= 0) {
+            return 0;
+        }
+        return Math.max(10, (int) Math.ceil((cost / 300.0D) * 20.0D));
     }
 
     /**
@@ -343,7 +414,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
     private void setupVirtualPlayerData(Player fakePlayer) {
         try {
             // 获取或创建虚拟 PlayerData
-            PlayerDataHandler.PlayerData playerData = PlayerDataHandler.get(fakePlayer);
+            PlayerData playerData = PlayerDataHandler.get(fakePlayer);
 
             // 设置无限 PSI
             playerData.availablePsi = Integer.MAX_VALUE;
@@ -407,9 +478,12 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
     }
 
     private void replaceLoopcastContext(EntityMaid maid, CopiedCadContext newContext) {
-        CopiedCadContext oldContext = ACTIVE_LOOPCAST_CONTEXTS.put(maid.getUUID(), newContext);
+        CopiedCadContext oldContext;
+        synchronized (ACTIVE_LOOPCAST_CONTEXTS) {
+            oldContext = ACTIVE_LOOPCAST_CONTEXTS.put(maid.getUUID(), newContext);
+        }
         if (oldContext != null && oldContext != newContext) {
-            oldContext.close();
+            closeLoopcastContext(maid.getUUID(), oldContext, "context_replaced");
         }
     }
 
@@ -422,31 +496,37 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
     }
 
     private static void clearLoopcastContext(UUID maidUuid, String reason) {
-        CopiedCadContext context = ACTIVE_LOOPCAST_CONTEXTS.remove(maidUuid);
+        CopiedCadContext context;
+        synchronized (ACTIVE_LOOPCAST_CONTEXTS) {
+            context = ACTIVE_LOOPCAST_CONTEXTS.remove(maidUuid);
+        }
+        closeLoopcastContext(maidUuid, context, reason);
+    }
+
+    public static void clearAllLoopcastContexts() {
+        List<Map.Entry<UUID, CopiedCadContext>> contexts;
+        synchronized (ACTIVE_LOOPCAST_CONTEXTS) {
+            contexts = new ArrayList<>(ACTIVE_LOOPCAST_CONTEXTS.entrySet());
+            ACTIVE_LOOPCAST_CONTEXTS.clear();
+        }
+        contexts.forEach(entry -> closeLoopcastContext(entry.getKey(), entry.getValue(), "runtime_clear"));
+    }
+
+    private static void closeLoopcastContext(UUID maidUuid, CopiedCadContext context, String reason) {
         if (context == null) {
             return;
         }
         try {
-            PlayerDataHandler.PlayerData playerData = PlayerDataHandler.get(context.caster());
+            PlayerData playerData = PlayerDataHandler.get(context.caster());
             playerData.stopLoopcast();
         } catch (Exception e) {
             LOGGER.warn("{} abort stage=loopcast_stop maid={} reason={}", PSI_LOG_PREFIX, maidUuid, reason, e);
         } finally {
-            context.close();
-        }
-    }
-
-    public static void clearAllLoopcastContexts() {
-        try {
-            for (UUID maidUuid : new ArrayList<>(ACTIVE_LOOPCAST_CONTEXTS.keySet())) {
-                try {
-                    clearLoopcastContext(maidUuid, "runtime_clear");
-                } catch (RuntimeException | LinkageError e) {
-                    LOGGER.warn("{} abort stage=loopcast_clear maid={}", PSI_LOG_PREFIX, maidUuid, e);
-                }
+            try {
+                context.close();
+            } catch (Exception e) {
+                LOGGER.warn("{} abort stage=loopcast_close maid={} reason={}", PSI_LOG_PREFIX, maidUuid, reason, e);
             }
-        } finally {
-            ACTIVE_LOOPCAST_CONTEXTS.clear();
         }
     }
 
@@ -455,7 +535,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      */
     @Override
     public void processContinuousCasting(EntityMaid maid) {
-        MaidPsiSpellData data = getData(maid);
+        MaidPsiSpellData data = getExistingData(maid);
         if (data == null || !data.isCasting()) {
             return;
         }
@@ -467,7 +547,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
                 caster.setPos(maid.getX(), maid.getY(), maid.getZ());
                 caster.setYRot(maid.getYRot());
                 caster.setXRot(maid.getXRot());
-                PlayerDataHandler.PlayerData playerData = PlayerDataHandler.get(caster);
+                PlayerData playerData = PlayerDataHandler.get(caster);
                 playerData.availablePsi = Integer.MAX_VALUE;
                 playerData.overflowed = false;
                 playerData.tick();
@@ -506,7 +586,7 @@ public class PsiProvider extends ISpellBookProvider<MaidPsiSpellData, Spell> {
      */
     @Override
     public void stopCasting(EntityMaid maid) {
-        MaidPsiSpellData data = getData(maid);
+        MaidPsiSpellData data = getExistingData(maid);
         if (data != null) {
             cleanupLoopcast(maid, "stop_casting");
             data.setCasting(false);

@@ -1,0 +1,32 @@
+{
+	"pack_name": "{maid_pack.touhou_little_maid_spell.name}",
+	"model_list": [
+		{
+			"model_id": "touhou_little_maid_spell:stellar_witch",
+			"is_gecko": true,
+			"render_entity_scale": 0.7,
+			"animation": [
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.stellar_witch.main.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.stellar_witch.arm.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.stellar_witch.tlm.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.stellar_witch.iss.animation.json"
+			]
+		},
+		{
+			"model_id": "touhou_little_maid_spell:little_star_fox",
+			"is_gecko": true,
+			"render_entity_scale": 0.7,
+			"description": ["{model.touhou_little_maid_spell.little_star_fox.desc}"],
+			"animation": [
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.little_star_fox.main.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.little_star_fox.arm.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.little_star_fox.iss.animation.json",
+				"touhou_little_maid_spell:animation/touhou_little_maid_spell.little_star_fox.tlm.animation.json"
+			]
+		}
+	],
+	"version": "1.1.0",
+	"author": ["星海境"],
+	"icon": "touhou_little_maid_spell:textures/maid_icon.png",
+	"description": ["{maid_pack.touhou_little_maid_spell.desc}"]
+}

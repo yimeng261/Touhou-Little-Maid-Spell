@@ -6,6 +6,7 @@ import com.github.yimeng261.maidspell.block.custom.PottedJingxuYoulanBlock;
 import com.github.yimeng261.maidspell.block.custom.PottedScarletZhuhuaBlock;
 import com.github.yimeng261.maidspell.block.custom.PottedYueLinglanBlock;
 import com.github.yimeng261.maidspell.block.custom.ScarletZhuhuaBlock;
+import com.github.yimeng261.maidspell.block.custom.StarGlowFlowerClusterBlock;
 import com.github.yimeng261.maidspell.block.custom.SuppressionStoneBlock;
 import com.github.yimeng261.maidspell.block.custom.TransientFoxLeafTrailBlock;
 import com.github.yimeng261.maidspell.block.custom.YueLinglanBlock;
@@ -13,6 +14,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -28,6 +31,9 @@ public final class MaidSpellBlocks {
 
     public static final DeferredBlock<PottedScarletZhuhuaBlock> POTTED_SCARLET_ZHUHUA =
             BLOCKS.registerBlock("potted_scarlet_zhuhua", PottedScarletZhuhuaBlock::new, ScarletZhuhuaBlock.createPottedProperties());
+
+    public static final DeferredBlock<StarGlowFlowerClusterBlock> STAR_GLOW_FLOWER_CLUSTER =
+            BLOCKS.register("star_glow_flower_cluster", StarGlowFlowerClusterBlock::new);
 
     public static final DeferredBlock<YueLinglanBlock> YUE_LINGLAN =
             BLOCKS.registerBlock("yue_linglan", YueLinglanBlock::new, YueLinglanBlock.createProperties());
@@ -73,6 +79,9 @@ public final class MaidSpellBlocks {
 
     public static final DeferredBlock<SuppressionStoneBlock> SUPPRESSION_STONE =
             BLOCKS.registerBlock("suppression_stone", SuppressionStoneBlock::new, SuppressionStoneBlock.createProperties());
+
+    public static final DeferredBlock<TransparentBlock> BLACK_FRAMED_GLASS =
+            BLOCKS.registerBlock("black_framed_glass", TransparentBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS));
 
     private static final List<DeferredBlock<TransientFoxLeafTrailBlock>> FLOATING_FOX_LEAF_TRAILS = List.of(
             FLOATING_FOX_LEAF_TRAIL,

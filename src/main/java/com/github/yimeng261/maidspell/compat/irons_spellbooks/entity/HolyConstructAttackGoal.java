@@ -1,8 +1,9 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
-import io.redspace.ironsspellbooks.api.entity.IMagicEntity;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
+import io.redspace.ironsspellbooks.entity.mobs.abstract_spell_casting_mob.AbstractSpellCastingMob;
 import io.redspace.ironsspellbooks.entity.mobs.goals.WizardAttackGoal;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -12,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressWarnings("rawtypes")
 public class HolyConstructAttackGoal extends WizardAttackGoal {
     private static final float PREFERRED_COMBAT_RANGE = 6.0f;
     private static final float PREFERRED_COMBAT_RANGE_SQR = PREFERRED_COMBAT_RANGE * PREFERRED_COMBAT_RANGE;
@@ -21,13 +23,14 @@ public class HolyConstructAttackGoal extends WizardAttackGoal {
     private static final int CHARGE_PRIORITY_BONUS = 90;
     private static final int OAKSKIN_REUSE_COOLDOWN_TICKS = 20 * 25;
     private static final int OAKSKIN_PRIORITY_BONUS = 65;
-    private static final AbstractSpell NO_SPELL = SpellRegistry.none();
 
+    private final AbstractSpellCastingMob caster;
     private long lastChargeCastTick = Long.MIN_VALUE;
     private long lastOakskinCastTick = Long.MIN_VALUE;
 
-    public HolyConstructAttackGoal(IMagicEntity spellCastingMob, double speedModifier, int attackIntervalMin, int attackIntervalMax) {
+    public HolyConstructAttackGoal(AbstractSpellCastingMob spellCastingMob, double speedModifier, int attackIntervalMin, int attackIntervalMax) {
         super(spellCastingMob, speedModifier, attackIntervalMin, attackIntervalMax);
+        this.caster = spellCastingMob;
     }
 
     @Override
@@ -49,33 +52,15 @@ public class HolyConstructAttackGoal extends WizardAttackGoal {
 
     @Override
     protected void doSpellAction() {
-        if (trySingleUseSpell()) {
-            return;
-        }
-        castSelectedSpell();
-    }
-
-    private boolean trySingleUseSpell() {
-        if (spellCastingMob.getHasUsedSingleAttack() || singleUseSpell == NO_SPELL || singleUseDelay > 0) {
-            return false;
-        }
-        spellCastingMob.setHasUsedSingleAttack(true);
-        spellCastingMob.initiateCastSpell(singleUseSpell, singleUseLevel);
-        markSpellCast(singleUseSpell);
-        fleeCooldown = 7 + singleUseSpell.getCastTime(singleUseLevel);
-        return true;
-    }
-
-    private void castSelectedSpell() {
         AbstractSpell spell = getNextSpellType();
-        int spellLevel = randomSpellLevel(spell);
-        if (spell.shouldAIStopCasting(spellLevel, mob, target)) {
+        int spellLevel = IronsPlatform.isValidSpell(spell) ? randomSpellLevel(spell) : 1;
+        int castTicks = IronsPlatform.tryGoalCast(caster, spell, spellLevel, target);
+        if (castTicks < 0) {
             spellAttackDelay = 5;
             return;
         }
-        spellCastingMob.initiateCastSpell(spell, spellLevel);
         markSpellCast(spell);
-        fleeCooldown = 7 + spell.getCastTime(spellLevel);
+        fleeCooldown = 7 + castTicks;
     }
 
     private int randomSpellLevel(AbstractSpell spell) {
@@ -88,14 +73,14 @@ public class HolyConstructAttackGoal extends WizardAttackGoal {
         List<SpellBucket> buckets = new ArrayList<>(4);
         int total = appendWeightedCategories(buckets);
         if (total <= 0) {
-            return NO_SPELL;
+            return IronsPlatform.noSpell();
         }
 
         ArrayList<AbstractSpell> spellList = pickBucket(buckets, mob.getRandom().nextInt(total));
         lastSpellCategory = spellList;
         if (shouldDrinkInsteadOfCast(spellList)) {
-            spellCastingMob.startDrinkingPotion();
-            return NO_SPELL;
+            caster.startDrinkingPotion();
+            return IronsPlatform.noSpell();
         }
         return chooseSpellFromCategory(spellList);
     }
@@ -189,7 +174,7 @@ public class HolyConstructAttackGoal extends WizardAttackGoal {
     }
 
     private double currentMovementSpeed() {
-        return (spellCastingMob.isCasting() ? 0.75f : 1f) * movementSpeed();
+        return (caster.isCasting() ? 0.75f : 1f) * movementSpeed();
     }
 
     private boolean shouldBackAway(double distanceSquared) {

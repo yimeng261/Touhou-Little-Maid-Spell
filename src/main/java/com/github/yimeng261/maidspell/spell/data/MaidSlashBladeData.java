@@ -32,9 +32,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     private int targetUseTime = 0;
 
-    // SA冷却
-    private int cooldown = 0;
-
     // 冲刺技能计数器 - 用于保证每3次必有一次冲刺
     private int nonDashSkillCount = 0;
 
@@ -44,6 +41,10 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     public static MaidSlashBladeData getOrCreate(UUID maidUUID) {
         return DATA_MAP.computeIfAbsent(maidUUID, MaidSlashBladeData::new);
+    }
+
+    public static MaidSlashBladeData get(UUID maidUUID) {
+        return DATA_MAP.get(maidUUID);
     }
 
     public static void remove(UUID maidUUID) {
@@ -60,10 +61,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
     public int getTargetUseTime() { return targetUseTime; }
     public void setTargetUseTime(int time) { this.targetUseTime = time; }
-
-    public int getCooldown() { return cooldown; }
-    public void setCooldown(int time) { this.cooldown = time; }
-    public Boolean isOnCooldown() {return cooldown > 0;}
 
     public ResourceLocation getLastComboState() { return lastComboState; }
     public void setLastComboState(ResourceLocation lastComboState) { this.lastComboState = lastComboState; }
@@ -99,7 +96,7 @@ public class MaidSlashBladeData extends IMaidSpellData {
     }
     @Override
     public void resetCastingState() {
-        this.isCasting = false;
+        super.resetCastingState();
         this.saExecutionStartTime = 0;
         this.targetUseTime = 0;
         this.lastComboState = null;
@@ -114,11 +111,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
 
 
     @Override
-    public void updateCooldowns() {
-        cooldown -= 20;
-    }
-
-    @Override
     public void removeSpellBook(ItemStack spellBook){
         if (removeSpellBookByIdentity(spellBook)) {
             return;
@@ -127,7 +119,6 @@ public class MaidSlashBladeData extends IMaidSpellData {
             ItemStack oldSpellBook = iterator.next();
             if(ItemStack.isSameItem(oldSpellBook, spellBook)){
                 iterator.remove();
-                rebuildSpellBookKinds();
                 return;
             }
         }

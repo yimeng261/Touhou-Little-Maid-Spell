@@ -9,7 +9,10 @@ import com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.Animation
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.ILoopType;
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.file.AnimationFile;
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.resource.GeckoLibCache;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.github.yimeng261.maidspell.api.ISpellBookProvider;
 import com.github.yimeng261.maidspell.client.spell.CastingAnimateStateAccessor;
+import com.github.yimeng261.maidspell.spell.manager.SpellBookManager;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.api.spells.CastType;
@@ -28,11 +31,19 @@ import java.util.Optional;
  */
 public class ISSCastingAnimationProvider implements IMagicCastingAnimationProvider {
     private static final String ANIMATION_NAME_PREFIX = "iss:";
+    private static final String IRONS_MOD_ID = "irons_spellbooks";
 
     @Override
     public @Nullable IMagicCastingState getMagicCastingState(IMaid maid) {
         if (!(maid.asEntity() instanceof CastingAnimateStateAccessor animateStateAccessor)) {
             return null;
+        }
+        // 铁魔法 provider 被换成自行驱动动画的实现时，女仆的铁魔法施法动画由对方负责，这里让出，免得瞬发动画播两遍
+        if (maid.asEntity() instanceof EntityMaid) {
+            ISpellBookProvider<?, ?> provider = SpellBookManager.getProvider(IRONS_MOD_ID);
+            if (provider != null && provider.drivesOwnCastingAnimation()) {
+                return null;
+            }
         }
         return animateStateAccessor.maidspell$getCastingAnimateState();
     }
@@ -73,7 +84,8 @@ public class ISSCastingAnimationProvider implements IMagicCastingAnimationProvid
         Optional<RawAnimation> opRawAnimation = spell.getCastStartAnimation().getForMob();
         if (opRawAnimation.isPresent()) {
             RawAnimation rawAnimation = opRawAnimation.get();
-            AnimationBuilder builder = toTlmAnimation(animationFile, rawAnimation);
+            AnimationBuilder builder = toTlmAnimation(animationFile, rawAnimation,
+                fallbackTrack(spell.getCastType(), false));
             animateState.setCancelled(false);
             if (spell.getCastType() == CastType.INSTANT) {
                 animateState.clearInstantCastSpellType();
@@ -94,7 +106,8 @@ public class ISSCastingAnimationProvider implements IMagicCastingAnimationProvid
         Optional<RawAnimation> opRawAnimation = spell.getCastFinishAnimation().getForMob();
         if (opRawAnimation.isPresent()) {
             RawAnimation rawAnimation = opRawAnimation.get();
-            AnimationBuilder builder = toTlmAnimation(animationFile, rawAnimation);
+            AnimationBuilder builder = toTlmAnimation(animationFile, rawAnimation,
+                fallbackTrack(spell.getCastType(), true));
             animateState.setCancelled(false);
             return builder;
         } else {
@@ -103,15 +116,32 @@ public class ISSCastingAnimationProvider implements IMagicCastingAnimationProvid
         }
     }
 
-    private static AnimationBuilder toTlmAnimation(AnimationFile animationFile, RawAnimation rawAnimation) {
+    /** 缺少专属轨道时按施法类型选通用轨道；仍缺失则返回 null。 */
+    @Nullable
+    private static String fallbackTrack(CastType castType, boolean finishAnimation) {
+        return switch (castType) {
+            case LONG -> finishAnimation ? "long_cast_finish" : "long_cast";
+            case CONTINUOUS -> finishAnimation ? null : "continuous_thrust";
+            case INSTANT -> finishAnimation ? null : "instant_projectile";
+            default -> null;
+        };
+    }
+
+    private static AnimationBuilder toTlmAnimation(AnimationFile animationFile, RawAnimation rawAnimation,
+                                                   @Nullable String fallbackTrack) {
         AnimationBuilder builder = new AnimationBuilder();
         for (RawAnimation.Stage animationStage : rawAnimation.getAnimationStages()) {
             String animationName = ANIMATION_NAME_PREFIX + animationStage.animationName();
-            com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.Animation customAnimation = animationFile.getAnimation(animationName);
             ILoopType loopType = null;
+            com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.Animation customAnimation =
+                animationFile == null ? null : animationFile.getAnimation(animationName);
             if (customAnimation != null) {
                 loopType = customAnimation.loop;
             } else {
+                if (fallbackTrack != null && animationFile != null
+                    && animationFile.getAnimation(ANIMATION_NAME_PREFIX + fallbackTrack) != null) {
+                    animationName = ANIMATION_NAME_PREFIX + fallbackTrack;
+                }
                 if (animationStage.loopType() == Animation.LoopType.LOOP) {
                     loopType = ILoopType.EDefaultLoopTypes.LOOP;
                 } else if (animationStage.loopType() == Animation.LoopType.PLAY_ONCE) {

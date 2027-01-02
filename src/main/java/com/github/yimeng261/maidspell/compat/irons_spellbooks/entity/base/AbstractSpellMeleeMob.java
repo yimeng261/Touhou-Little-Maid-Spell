@@ -1,6 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.base;
 
-import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksCompat;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsSpellbooksRegistrations;
 import io.redspace.ironsspellbooks.IronsSpellbooks;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.entity.mobs.IAnimatedAttacker;
@@ -48,7 +48,7 @@ import java.util.List;
 import java.util.Objects;
 
 public abstract class AbstractSpellMeleeMob extends NeutralWizard implements IAnimatedAttacker {
-    private static final ResourceLocation CLAYMORE_ID = ResourceLocation.fromNamespaceAndPath(IronsSpellbooksCompat.MOD_ID, "claymore");
+    private static final ResourceLocation CLAYMORE_ID = ResourceLocation.fromNamespaceAndPath(IronsSpellbooksRegistrations.MOD_ID, "claymore");
 
     private RawAnimation animationToPlay = null;
     private final AnimationController<AbstractSpellMeleeMob> meleeController =
@@ -79,6 +79,13 @@ public abstract class AbstractSpellMeleeMob extends NeutralWizard implements IAn
 
     protected boolean addDefaultPlayerTargetGoal() {
         return true;
+    }
+
+    /**
+     * 受到攻击时是否让附近的同类一起反击
+     */
+    protected boolean alertSameTypeWhenHurt() {
+        return false;
     }
 
     /**
@@ -210,7 +217,11 @@ public abstract class AbstractSpellMeleeMob extends NeutralWizard implements IAn
         }
         this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0f));
         this.goalSelector.addGoal(10, new WizardRecoverGoal(this));
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        HurtByTargetGoal hurtByTargetGoal = new HurtByTargetGoal(this);
+        if (alertSameTypeWhenHurt()) {
+            hurtByTargetGoal.setAlertOthers();
+        }
+        this.targetSelector.addGoal(1, hurtByTargetGoal);
         if (addDefaultPlayerTargetGoal()) {
             this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, getPlayerTargetClass(), 10, true, false, this::isDefaultPlayerTargetHostile));
             this.targetSelector.addGoal(5, new ResetUniversalAngerTargetGoal<>(this, false));

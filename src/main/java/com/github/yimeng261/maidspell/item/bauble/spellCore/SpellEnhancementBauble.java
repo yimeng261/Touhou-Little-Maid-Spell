@@ -1,10 +1,11 @@
 package com.github.yimeng261.maidspell.item.bauble.spellCore;
 
+import java.util.Set;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.Iss4Access;
 import com.github.tartaricacid.touhoulittlemaid.api.bauble.IMaidBauble;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.MaidSpellMod;
 import com.mojang.logging.LogUtils;
-import io.redspace.ironsspellbooks.IronsSpellbooks;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -29,6 +30,9 @@ import java.util.List;
  */
 public class SpellEnhancementBauble implements IMaidBauble {
 
+    private static final Set<String> SKILL_ATTRIBUTES = Set.of(
+            "cooldown_reduction", "cast_time_reduction", "casting_movespeed", "summon_damage", "summon_health");
+
     // 支持的属性列表
     private static final List<AttributeConfig> ATTRIBUTES = new ArrayList<>();
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -45,7 +49,9 @@ public class SpellEnhancementBauble implements IMaidBauble {
         for (var entry : registry.entrySet()) {
             ResourceLocation id = entry.getKey().location();
             Attribute attribute = entry.getValue();
-            if (IronsSpellbooks.MODID.equals(id.getNamespace())) {
+            if ("irons_spellbooks".equals(id.getNamespace())
+                    || (Iss4Access.enabled() && "skillcasting".equals(id.getNamespace())
+                        && SKILL_ATTRIBUTES.contains(id.getPath()))) {
                 double defaultValue = attribute.getDefaultValue();
                 ATTRIBUTES.add(new AttributeConfig(registry.wrapAsHolder(attribute), defaultValue, ResourceLocation.fromNamespaceAndPath(MaidSpellMod.MOD_ID, id.getPath())));
             }

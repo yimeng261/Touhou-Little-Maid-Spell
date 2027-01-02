@@ -1,5 +1,6 @@
 package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity;
 
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
 import com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.base.AbstractSpellMeleeMob;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
@@ -66,7 +67,7 @@ public class ShadowAssassinEntity extends AbstractSpellMeleeMob implements Enemy
 
     private static void addResolvedSpell(List<AbstractSpell> spells, String... fieldNames) {
         AbstractSpell spell = resolveSpell(fieldNames);
-        if (spell != null && spell != SpellRegistry.none()) {
+        if (IronsPlatform.isValidSpell(spell)) {
             spells.add(spell);
         }
     }

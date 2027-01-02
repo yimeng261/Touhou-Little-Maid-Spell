@@ -1,0 +1,262 @@
+package com.github.yimeng261.maidspell.compat.irons_spellbooks.entity.winefox;
+
+import com.github.yimeng261.maidspell.MaidSpellMod;
+import com.github.yimeng261.maidspell.compat.IronsSpellBlacklist;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.IronsPlatform;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatEffects;
+import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
+import com.github.yimeng261.maidspell.compat.irons_spellbooks.registry.IronsSpellbooksCompatSpells;
+import com.github.yimeng261.maidspell.winefox.WinefoxSpellChoice;
+import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
+import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
+import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 万法酒狐的铁魔法法术行为。boss 本身只在装了铁魔法时注册，所以这里直接调用铁魔法 API。
+ */
+public final class WinefoxBossSpells {
+
+    private static final ResourceLocation ARCANE_SHACKLE_ID =
+            ResourceLocation.fromNamespaceAndPath("irons_spellbooks", "arcane_shackle");
+    // 锤击与触碰挖掘由非玩家施放时不经冒险模式与方块破坏事件，模仿后会直接毁坏地形
+    private static final Set<String> MIMIC_UNSAFE_SPELLS = Set.of(
+            "irons_spellbooks:spectral_hammer",
+            "irons_spellbooks:touch_dig",
+            "irons_spellbooks:recall",
+            "irons_spellbooks:portal",
+            "irons_spellbooks:pocket_dimension",
+            "irons_spellbooks:angel_wing",
+            "irons_spellbooks:summon_horse"
+    );
+
+    private WinefoxBossSpells() {
+    }
+
+    public static void addAttributes(AttributeSupplier.Builder builder) {
+        builder.add(AttributeRegistry.MAX_MANA, 1_000_000.0D)
+                .add(AttributeRegistry.SPELL_POWER, 1.0D)
+                .add(IronsPlatform.castingMovespeedAttribute(), 1.0D)
+                .add(AttributeRegistry.ENDER_SPELL_POWER, 1.2D)
+                .add(AttributeRegistry.FIRE_SPELL_POWER, 1.0D)
+                .add(AttributeRegistry.LIGHTNING_SPELL_POWER, 1.0D)
+                .add(AttributeRegistry.HOLY_SPELL_POWER, 1.0D);
+    }
+
+    /**
+     * 由 ISS 状态机管理吟唱和收尾，酒狐只选择施放的法术。
+     * @return 是否成功开始吟唱
+     */
+    public static boolean cast(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
+                        WinefoxBossSpellAction action, int spellLevel) {
+        if (boss.level().isClientSide) {
+            return false;
+        }
+        if (!isSpellAvailable(action)) {
+            return false;
+        }
+        int clampedLevel = Mth.clamp(spellLevel, 1, 10);
+        AbstractSpell spell = getSpell(action);
+        // 上一发还没结束就不再叠一发；下面用 isCasting() 判断本次是否真的起来了，也依赖这个前置。
+        if (boss.isCasting()) {
+            return false;
+        }
+        if (needsTargetData(action) && !IAuthoritativeHealth.combatAlive(target)) {
+            return false;
+        }
+        // 净化是以自己为圆心的范围法术，转不转身都一样 —— 和 HEAL 同理，别让一次
+        // 施法平白把她的朝向掰到玩家身上。黑洞则相反：它在 onCast 里沿视线射线找落点，
+        // 必须先对准目标。
+        if (target != null && action != WinefoxBossSpellAction.HEAL
+                && action != WinefoxBossSpellAction.VOID_PHASE
+                && action != WinefoxBossSpellAction.ECHOING_STRIKES
+                && action != WinefoxBossSpellAction.CLEANSE) {
+            faceTarget(boss, target);
+        }
+
+        return boss.startSpell(spell, clampedLevel, target, needsTargetData(action), false);
+    }
+
+    public static boolean canMimicSpell(@Nullable AbstractSpell spell) {
+        if (!IronsPlatform.isValidSpell(spell)) {
+            return false;
+        }
+        String spellId = IronsPlatform.spellId(spell).toString();
+        if (spellId.isEmpty() || MIMIC_UNSAFE_SPELLS.contains(spellId)) {
+            return false;
+        }
+        return !IronsSpellBlacklist.matcher().matches(spellId);
+    }
+
+    /**
+     * 跳过正常吟唱，立即施放从玩家或女仆身上复制来的法术。仍走生物的常规施法入口，
+     * 使目标数据和施法前钩子与铁魔法保持兼容。
+     */
+    public static boolean castInstant(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
+                                      AbstractSpell spell, int spellLevel) {
+        if (boss.level().isClientSide || !canMimicSpell(spell) || boss.isCasting()) {
+            return false;
+        }
+        int level = Mth.clamp(spellLevel, 1, Math.max(1, spell.getMaxLevel()));
+        try {
+            boolean hasTarget = IAuthoritativeHealth.combatAlive(target);
+            if (hasTarget) {
+                boss.setTarget(target);
+                faceTarget(boss, target);
+            }
+            return boss.startSpell(spell, level, target, hasTarget, true);
+        } catch (RuntimeException | LinkageError exception) {
+            boss.cancelCast();
+            MaidSpellMod.LOGGER.warn("Stellar Witch failed to mimic spell {}", IronsPlatform.spellId(spell), exception);
+            return false;
+        }
+    }
+
+    public static boolean castCustom(MagicalWinefoxBossEntity boss, @Nullable LivingEntity target,
+                                     WinefoxSpellChoice choice) {
+        if (boss.level().isClientSide || boss.isCasting() || choice == null) return false;
+        AbstractSpell spell = SpellRegistry.getSpell(ResourceLocation.parse(choice.id()));
+        if (!IronsPlatform.isValidSpell(spell)) return false;
+        try {
+            boolean hasTarget = IAuthoritativeHealth.combatAlive(target);
+            if (hasTarget) faceTarget(boss, target);
+            return boss.startSpell(spell, Mth.clamp(choice.level(), 1, Math.max(1, spell.getMaxLevel())),
+                    target, hasTarget, false);
+        } catch (RuntimeException exception) {
+            boss.cancelCast();
+            com.github.yimeng261.maidspell.MaidSpellMod.LOGGER.warn(
+                    "Stellar Witch cannot cast configured spell {}", choice.id(), exception);
+            return false;
+        }
+    }
+
+    public static int customCooldown(WinefoxSpellChoice choice, double scale) {
+        AbstractSpell spell = SpellRegistry.getSpell(ResourceLocation.parse(choice.id()));
+        return !IronsPlatform.isValidSpell(spell) ? 20
+                : Math.max(1, Mth.ceil(IronsPlatform.baseCooldownTicks(spell) * scale));
+    }
+
+    static WinefoxSpellChoice choiceFor(WinefoxBossSpellAction action, boolean secondPhase) {
+        AbstractSpell spell = getSpell(action);
+        if (!IronsPlatform.isValidSpell(spell)) return null;
+        int level = secondPhase ? switch (action) {
+            case COMPANION_BLACK_HOLE, SPELLBREAKING_ECHO -> 1;
+            case VOID_PHASE -> 2;
+            case ECHOING_STRIKES -> 3;
+            case ABYSSAL_SHROUD, COUNTERSPELL, EVASION, CLEANSE -> 2;
+            case BLACK_HOLE -> 4;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 5;
+            case STELLAR_MIRAGE -> 4;
+            default -> 6;
+        } : switch (action) {
+            case COMPANION_BLACK_HOLE, SPELLBREAKING_ECHO -> 1;
+            case EVASION, CLEANSE -> 1;
+            case SUNBEAM -> 3;
+            case BLACK_HOLE -> 3;
+            case SUMMON_SWORDS, MODIFIED_TELEPORT, ARROW_VOLLEY, ARCANE_SHACKLE, ASTRAL_FORESIGHT -> 4;
+            case STELLAR_MIRAGE -> 3;
+            default -> 5;
+        };
+        return WinefoxSpellChoice.valid(IronsPlatform.spellId(spell).toString(), level);
+    }
+
+    public static List<WinefoxSpellChoice> defaultChoices(boolean secondPhase) {
+        return WinefoxCombatGoal.defaultChoices(secondPhase);
+    }
+
+    /** 这些法术需要在施法数据里带上目标实体，没有目标就不应启动。 */
+    private static boolean needsTargetData(WinefoxBossSpellAction action) {
+        return action == WinefoxBossSpellAction.MODIFIED_TELEPORT
+                || action == WinefoxBossSpellAction.SWORD_PRISON
+                || action == WinefoxBossSpellAction.ARROW_VOLLEY
+                || action == WinefoxBossSpellAction.ARCANE_SHACKLE
+                || action == WinefoxBossSpellAction.SEVEN_STAR_GUIDANCE
+                || action == WinefoxBossSpellAction.ASTRAL_FORESIGHT
+                || action == WinefoxBossSpellAction.STELLAR_MIRAGE;
+    }
+
+    public static boolean isCasting(LivingEntity entity) {
+        return IronsPlatform.isCastingSpell(entity);
+    }
+
+    public static boolean hasVoidPhase(LivingEntity boss) {
+        return boss.hasEffect(IronsSpellbooksCompatEffects.VOID_PHASE);
+    }
+
+    /**
+     * 她这一发法术的冷却：铁魔法给该法术定的基础冷却乘上一个倍率。
+     *
+     * <p>基础值一律从法术自己身上取，不在本模组这边另抄一张表 ——
+     * 铁魔法调平衡的时候她跟着一起变，不会悄悄跑偏。倍率是她相对普通施法者的加速。
+     */
+    public static int getCooldownTicks(WinefoxBossSpellAction action, double multiplier) {
+        return Math.max(1, Mth.ceil(IronsPlatform.baseCooldownTicks(getSpell(action)) * multiplier));
+    }
+
+    /**
+     * 检查法术是否存在于当前加载的铁魔法版本中。
+     * 奥术镣铐在 3.16 才加入，旧版注册表会返回 {@code none()}。
+     */
+    public static boolean isSpellAvailable(WinefoxBossSpellAction action) {
+        return action != WinefoxBossSpellAction.ARCANE_SHACKLE
+                || IronsPlatform.isValidSpell(SpellRegistry.getSpell(ARCANE_SHACKLE_ID));
+    }
+
+    /**
+     * 普通法术通过稳定的 {@link RegistryObject} 字段获取；奥术镣铐使用注册 ID 查询，
+     * 避免旧版铁魔法没有该字段时触发 {@link NoSuchFieldError}。
+     */
+    private static AbstractSpell getSpell(WinefoxBossSpellAction action) {
+        return switch (action) {
+            case MAGIC_MISSILE -> SpellRegistry.MAGIC_MISSILE_SPELL.get();
+            case COUNTERSPELL -> SpellRegistry.COUNTERSPELL_SPELL.get();
+            case MAGIC_ARROW -> SpellRegistry.MAGIC_ARROW_SPELL.get();
+            case SUMMON_SWORDS -> IronsPlatform.summonSwordsSpell();
+            case CHAIN_LIGHTNING -> SpellRegistry.CHAIN_LIGHTNING_SPELL.get();
+            case SUNBEAM -> SpellRegistry.SUNBEAM_SPELL.get();
+            case LIGHTNING_LANCE -> SpellRegistry.LIGHTNING_LANCE_SPELL.get();
+            case LIGHTNING_BOLT -> SpellRegistry.LIGHTNING_BOLT_SPELL.get();
+            case ARROW_VOLLEY -> SpellRegistry.ARROW_VOLLEY_SPELL.get();
+            case EVASION -> SpellRegistry.EVASION_SPELL.get();
+            case ARCANE_SHACKLE -> SpellRegistry.getSpell(ARCANE_SHACKLE_ID);
+            case HEAL -> SpellRegistry.HEAL_SPELL.get();
+            case ABYSSAL_SHROUD -> SpellRegistry.ABYSSAL_SHROUD_SPELL.get();
+            case MODIFIED_STARFALL -> IronsSpellbooksCompatSpells.MODIFIED_STARFALL.get();
+            case MAGIC_SHOTGUN -> IronsSpellbooksCompatSpells.MAGIC_SHOTGUN.get();
+            case VOID_PHASE -> IronsSpellbooksCompatSpells.VOID_PHASE.get();
+            case ECHOING_STRIKES -> SpellRegistry.ECHOING_STRIKES_SPELL.get();
+            case SHADOW_SLASH -> IronsPlatform.shadowSlashSpell();
+            case MODIFIED_TELEPORT -> IronsSpellbooksCompatSpells.MODIFIED_TELEPORT.get();
+            case STAR_SHADOW_STRIKE -> IronsSpellbooksCompatSpells.STAR_SHADOW_STRIKE.get();
+            case SHOCKWAVE -> SpellRegistry.SHOCKWAVE_SPELL.get();
+            case DIVINE_SMITE -> SpellRegistry.DIVINE_SMITE_SPELL.get();
+            case SWORD_PRISON -> IronsSpellbooksCompatSpells.SWORD_PRISON.get();
+            case CLEANSE -> SpellRegistry.CLEANSE_SPELL.get();
+            case BLACK_HOLE -> SpellRegistry.BLACK_HOLE_SPELL.get();
+            case TRIPLE_STAR_ARROW -> IronsSpellbooksCompatSpells.TRIPLE_STAR_ARROW.get();
+            case COMPANION_BLACK_HOLE -> IronsSpellbooksCompatSpells.COMPANION_BLACK_HOLE.get();
+            case PALM_BLACK_HOLE -> IronsSpellbooksCompatSpells.PALM_BLACK_HOLE.get();
+            case SPELLBREAKING_ECHO -> IronsSpellbooksCompatSpells.SPELLBREAKING_ECHO.get();
+            case SEVEN_STAR_GUIDANCE -> IronsSpellbooksCompatSpells.SEVEN_STAR_GUIDANCE.get();
+            case ASTRAL_FORESIGHT -> IronsSpellbooksCompatSpells.ASTRAL_FORESIGHT.get();
+            case STELLAR_MIRAGE -> IronsSpellbooksCompatSpells.STELLAR_MIRAGE.get();
+        };
+    }
+
+    private static void faceTarget(MagicalWinefoxBossEntity boss, LivingEntity target) {
+        Vec3 direction = target.getEyePosition().subtract(boss.getEyePosition());
+        float yaw = (float) (Mth.atan2(direction.z, direction.x) * Mth.RAD_TO_DEG) - 90.0F;
+        float pitch = (float) -(Mth.atan2(direction.y, direction.horizontalDistance()) * Mth.RAD_TO_DEG);
+        boss.setYRot(yaw);
+        boss.setXRot(pitch);
+        boss.setYHeadRot(yaw);
+        boss.yBodyRot = yaw;
+    }
+}

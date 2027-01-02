@@ -1,12 +1,12 @@
 package com.github.yimeng261.maidspell.client.animation;
 
 import com.github.tartaricacid.touhoulittlemaid.api.animation.IMagicCastingState;
-import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import io.redspace.ironsspellbooks.api.spells.CastType;
 import io.redspace.ironsspellbooks.api.spells.SpellData;
 import io.redspace.ironsspellbooks.capabilities.magic.SyncedSpellData;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * 简单的魔法咏唱状态实现
@@ -80,8 +80,8 @@ public class MagicCastingAnimateState implements IMagicCastingState {
         return castingSpell;
     }
 
-    public void updateState(EntityMaid maid, SyncedSpellData syncedSpellData) {
-        if (!maid.level().isClientSide) {
+    public void updateState(LivingEntity caster, SyncedSpellData syncedSpellData) {
+        if (!caster.level().isClientSide) {
             return;
         }
 
@@ -101,11 +101,14 @@ public class MagicCastingAnimateState implements IMagicCastingState {
             castingSpell = lastCastingSpell;
             phase = CastingPhase.END;
             instantCastSpellType = lastCastingSpell.getSpell();
+            // 车万女仆会先判断取消标记再请求收尾动画，提前把停止型收尾记为取消以免循环轨道停不下来。
+            var finish = instantCastSpellType.getCastFinishAnimation();
+            cancelled = !finish.isPass && finish.getForMob().isEmpty();
         } else if (clientIsCasting && !oldIsCasting) {
+            cancelled = false;
             phase = CastingPhase.START;
             if (castingSpell.getSpell().getCastType() == CastType.INSTANT) {
                 instantCastSpellType = castingSpell.getSpell();
-                // castingSpell.getSpell().onClientPreCast(maid.level(), castingSpell.getLevel(), maid, InteractionHand.MAIN_HAND, data.getMagicData());
                 castingSpell = SpellData.EMPTY;
                 phase = CastingPhase.INSTANT;
             } else  {

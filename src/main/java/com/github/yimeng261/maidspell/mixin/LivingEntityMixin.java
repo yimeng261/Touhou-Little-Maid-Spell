@@ -2,17 +2,13 @@ package com.github.yimeng261.maidspell.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.yimeng261.maidspell.Global;
+import com.github.yimeng261.maidspell.api.IAuthoritativeHealth;
 import com.github.yimeng261.maidspell.item.MaidSpellItems;
 import com.github.yimeng261.maidspell.item.bauble.hairpin.HairpinBauble;
-import com.github.yimeng261.maidspell.item.bauble.soulBook.SoulBookBauble;
-import com.github.yimeng261.maidspell.item.bauble.woundRimeBlade.WoundRimeBladeBauble;
 import com.github.yimeng261.maidspell.spell.manager.BaubleStateManager;
 import com.github.yimeng261.maidspell.utils.FoxLeafOwnerEffectHelper;
-import com.github.yimeng261.maidspell.utils.MaidDamageProcessor;
-import com.github.yimeng261.maidspell.utils.MaidHealthWriteGuard;
+import com.github.yimeng261.maidspell.utils.SoulBookHealthProtection;
 import net.minecraft.core.Holder;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -21,7 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.FluidState;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -35,14 +30,29 @@ import java.util.Map;
 import java.util.function.BiFunction;
 
 /**
- * LivingEntity的Mixin，用于修改setHealth方法
- * 当EntityMaid装备SoulBookBauble时，对伤害进行额外处理
+ * LivingEntity 的 Mixin：权威生命上限、魂之书女仆 setHealth 拦截、女仆效果拦截、发簪采样免击退与水上行走。
+ * 生命写入的守卫在 {@link SynchedEntityDataHealthMixin}。
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
-    @Final
-    @Shadow
-    private static EntityDataAccessor<Float> DATA_HEALTH_ID;
+    @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true)
+    private void maidspell$readAuthoritativeMaxHealth(CallbackInfoReturnable<Float> cir) {
+        if ((Object) this instanceof IAuthoritativeHealth authority) {
+            cir.setReturnValue(authority.maidspell$authoritativeMaxHealth());
+        }
+    }
+
+    /**
+     * 魂之书女仆的 setHealth 不许掉血或写入非有限值，掉血只走伤害结算；
+     * 生命上限下降后原版把生命截到上限，这一笔不是伤害，照常写入。
+     */
+    @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
+    private void maidspell$rejectSoulBookHealthDrop(float health, CallbackInfo ci) {
+        if ((Object) this instanceof EntityMaid maid && SoulBookHealthProtection.isProtected(maid)
+                && (!Float.isFinite(health) || health < maid.getHealth() && health < maid.getMaxHealth())) {
+            ci.cancel();
+        }
+    }
 
     @Shadow
     public abstract MobEffectInstance removeEffectNoUpdate(Holder<MobEffect> effect);
@@ -53,70 +63,13 @@ public abstract class LivingEntityMixin {
     @Shadow public abstract void remove(Entity.RemovalReason pReason);
 
     /**
-     * 拦截setHealth方法调用
+     * 发簪采样主人伤害期间，只借用主人的减伤链路，不产生真实击退。
      */
-    @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
-    private void onSetHealth(float health, CallbackInfo ci) {
-        LivingEntity entity = (LivingEntity) (Object) this;
-
-        //处理heal
-        float oldHealth = -114514;
-        try{
-            oldHealth = entity.getHealth();
-        }catch(Exception ignored){
-        }
-
-        if(oldHealth == -114514){
-            return;
-        }
-
-        if(oldHealth <= health){
-            maidspell$handelHpIncrease(entity,health,ci);
-        }else{
-            maidspell$handelHpDecrease(entity,health,ci);
-        }
-
-
-    }
-
-    @Unique
-    private void maidspell$handelHpIncrease(LivingEntity entity, float health, CallbackInfo ci) {
-        if(WoundRimeBladeBauble.handleWoundRimeMap(entity, health)){
+    @Inject(method = "knockback", at = @At("HEAD"), cancellable = true)
+    private void maidspell$skipHairpinSampleKnockback(double strength, double x, double z, CallbackInfo ci) {
+        if (HairpinBauble.isSamplingOwnerDamage((LivingEntity) (Object) this)) {
             ci.cancel();
         }
-    }
-
-    @Unique
-    private void maidspell$handelHpDecrease(LivingEntity entity, float health, CallbackInfo ci) {
-        //处理玩家hurt
-        if(entity instanceof ServerPlayer player) {
-            if (HairpinBauble.captureRedirectedDamage(player, player.getHealth() - health)) {
-                player.invulnerableTime = 0;
-                ci.cancel();
-                return;
-            }
-
-            if(SoulBookBauble.maidSoulBookCount.getOrDefault(player.getUUID(), 0) == 0) {
-                return;
-            }
-
-            if(!MaidDamageProcessor.isCommonHurt(health, entity)){
-                ci.cancel();
-                return;
-            }
-        }
-
-        //处理女仆setHealth
-        if (!(entity instanceof EntityMaid maid)) {
-            return;
-        }
-
-        MaidDamageProcessor.MaidHealthChange healthChange = MaidDamageProcessor.processMaidHealthDecrease(maid, health);
-        if (healthChange.writeHealth()) {
-            MaidHealthWriteGuard.runBypassing(() -> maid.getEntityData().set(DATA_HEALTH_ID, healthChange.health()));
-        }
-
-        ci.cancel();
     }
 
     /**
@@ -176,6 +129,8 @@ public abstract class LivingEntityMixin {
             if (removed != null) {
                 this.onEffectRemoved(removed);
             }
+            // 取消后 addAttributeModifiers 不会执行，旗标要在这里清掉，否则会吞掉下一个效果的属性修改器
+            Global.effectBlockFlag.remove();
             ci.cancel();
         }
     }
